@@ -89,7 +89,7 @@ export const ArtistProfilePage: React.FC = () => {
           className="w-full h-full"
         >
           <ArtworkImage
-            imageKey={artist.coverUrl || 'atelier_editorial_cover'}
+            imageKey={artist.coverUrl || artist.avatarUrl || 'atelier_editorial_cover'}
             alt={`${artist.fullName} atelier`}
             className="w-full h-full object-cover opacity-85"
           />

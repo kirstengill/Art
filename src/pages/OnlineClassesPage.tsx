@@ -40,25 +40,17 @@ function classBadge(item: OnlineClass): { label: string; style: string } {
 }
 
 export const OnlineClassesPage: React.FC = () => {
-  const { currentUser, isAuthLoading } = useArtVerse();
+  const { currentUser } = useArtVerse();
   const [classes, setClasses] = useState<OnlineClass[]>([]);
   const [filter, setFilter] = useState<FeedFilter>('live');
   const [selected, setSelected] = useState<OnlineClass | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const canWatch = Boolean(
-    currentUser &&
-    (
-      (
-        ['artist', 'collector'].includes(currentUser.role) &&
-        ['active', 'pending'].includes(currentUser.accountStatus)
-      ) ||
-      (currentUser.role === 'admin' && currentUser.accountStatus === 'active')
-    )
-  );
+  // Published classes are publicly viewable (RLS: published = true);
+  // enrollment still requires a signed-in artist or collector account.
+  const isGuest = !currentUser;
 
   useEffect(() => {
-    if (!canWatch) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -77,7 +69,7 @@ export const OnlineClassesPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [canWatch]);
+  }, []);
 
   const visibleClasses = useMemo(() => {
     if (filter === 'live') return classes.filter((item) => item.status === 'live');
@@ -126,32 +118,26 @@ export const OnlineClassesPage: React.FC = () => {
       </section>
 
       <main className="mx-auto max-w-7xl px-5 py-9 sm:px-8 sm:py-12">
-        {isAuthLoading ? (
-          <p role="status" className="py-12 text-center text-sm text-[#655d50]">Checking your account…</p>
-        ) : !canWatch ? (
-          <section className="mx-auto max-w-xl rounded-3xl border border-[#e5dac4] bg-white p-8 text-center shadow-sm sm:p-12">
-            <Video className="mx-auto h-9 w-9 text-[#a6813b]" />
-            <h2 className="mt-5 font-serif text-2xl">A studio seat is waiting for you</h2>
-            <p className="mt-3 text-sm leading-6 text-[#655d50]">
-              Online Classes are free for registered Artists and Collectors. Sign in to browse
-              the class schedule and watch lessons.
-            </p>
+        {isGuest && (
+          <p className="mb-6 rounded-xl border border-[#e5dac4] bg-white px-4 py-3 text-center text-xs text-[#655d50]">
+            You are browsing published classes as a visitor.{' '}
             <Link
               to="/login"
               state={{ from: { pathname: '/online-classes' } }}
-              className="mt-6 inline-flex rounded-lg bg-[#1b1916] px-5 py-3 text-xs font-semibold text-white hover:bg-[#332d23]"
+              className="font-semibold text-[#a6813b] underline underline-offset-4 hover:text-[#141312]"
             >
-              Sign in to watch
-            </Link>
-          </section>
-        ) : (
-          <>
-            {error && (
-              <div role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-                {error}
-              </div>
-            )}
-            {loading ? (
+              Sign in
+            </Link>{' '}
+            as an artist or collector to save your seat and manage your classes.
+          </p>
+        )}
+        <>
+          {error && (
+            <div role="alert" className="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+              {error}
+            </div>
+          )}
+          {loading ? (
               <p role="status" className="py-12 text-center text-sm text-[#655d50]">Loading classes…</p>
             ) : visibleClasses.length === 0 ? (
               <section className="rounded-3xl border border-dashed border-[#d8cbb2] bg-white/60 px-6 py-16 text-center">
@@ -203,8 +189,7 @@ export const OnlineClassesPage: React.FC = () => {
                 })}
               </div>
             )}
-          </>
-        )}
+        </>
       </main>
 
       {selected && (

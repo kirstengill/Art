@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowLeft, Eye, Upload, X } from 'lucide-react';
 import { useArtVerse } from '../context/ArtVerseContext';
 import { ArtworkImage } from '../data/artworkImages';
+import { ImageCropDialog, readFileAsDataUrl } from '../components/ui/ImageCropDialog';
 import { ARTWORK_CATEGORIES, type ArtworkCategory } from '../types/artverse';
 import {
   formatCategoryLabel,
@@ -46,6 +47,7 @@ export const AddArtworkPage: React.FC = () => {
   const [price, setPrice] = useState<string>('');
   const [currency, setCurrency] = useState<string>('USD');
   const [imageKey, setImageKey] = useState<string>('');
+  const [cropFile, setCropFile] = useState<File | null>(null);
   const [provenance, setProvenance] = useState<string>(
     'Direct from the artist studio; signed Certificate of Authenticity included.'
   );
@@ -81,6 +83,7 @@ export const AddArtworkPage: React.FC = () => {
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.currentTarget.value = '';
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setErrors((prev) => ({
@@ -96,15 +99,23 @@ export const AddArtworkPage: React.FC = () => {
       }));
       return;
     }
+    // Open the built-in crop editor; the image is only adopted once framed.
+    setCropFile(file);
+    setErrors((prev) => ({ ...prev, imageKey: undefined }));
+  };
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setImageKey(reader.result);
-        setErrors((prev) => ({ ...prev, imageKey: undefined }));
-      }
-    };
-    reader.readAsDataURL(file);
+  const handleCropApplied = ({ dataUrl }: { dataUrl: string }) => {
+    setImageKey(dataUrl);
+    setCropFile(null);
+    setErrors((prev) => ({ ...prev, imageKey: undefined }));
+  };
+
+  const handleCropUseOriginal = (file: File) => {
+    void readFileAsDataUrl(file).then((dataUrl) => {
+      setImageKey(dataUrl);
+      setCropFile(null);
+      setErrors((prev) => ({ ...prev, imageKey: undefined }));
+    });
   };
 
   const validate = (): boolean => {
@@ -622,6 +633,17 @@ export const AddArtworkPage: React.FC = () => {
           </div>
         )}
       </AnimatePresence>
+
+      {cropFile && (
+        <ImageCropDialog
+          file={cropFile}
+          title="Frame your artwork"
+          defaultFormatId="original"
+          onCancel={() => setCropFile(null)}
+          onUseOriginal={handleCropUseOriginal}
+          onApply={handleCropApplied}
+        />
+      )}
     </div>
   );
 };

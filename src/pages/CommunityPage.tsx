@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, Check, Heart, ImagePlus, MessageCircle, Share2, X } from 'lucide-react';
 import { useArtVerse } from '../context/ArtVerseContext';
 import { ArtworkImage, ProfileAvatar } from '../data/artworkImages';
+import { ImageCropDialog, readFileAsDataUrl } from '../components/ui/ImageCropDialog';
 import {
   formatMoney,
   formatRoleLabel,
@@ -36,6 +37,8 @@ export const CommunityPage: React.FC = () => {
   const [selectedArtworkId, setSelectedArtworkId] = useState<string>('');
   const [uploadedImageKey, setUploadedImageKey] = useState<string | undefined>();
   const [uploadedImageName, setUploadedImageName] = useState('');
+  const [cropFile, setCropFile] = useState<File | null>(null);
+  const [cropFileName, setCropFileName] = useState('');
   const [composerError, setComposerError] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
 
@@ -56,16 +59,26 @@ export const CommunityPage: React.FC = () => {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setUploadedImageKey(reader.result);
-        setUploadedImageName(file.name);
-        setComposerError(null);
-      }
-    };
-    reader.onerror = () => setComposerError('Unable to read the selected image.');
-    reader.readAsDataURL(file);
+    // Open the built-in crop editor before the image is attached.
+    setCropFile(file);
+    setCropFileName(file.name);
+    setComposerError(null);
+  };
+
+  const handleCropApplied = (result: { dataUrl: string }) => {
+    setUploadedImageKey(result.dataUrl);
+    setUploadedImageName(cropFileName || 'Image');
+    setCropFile(null);
+    setComposerError(null);
+  };
+
+  const handleCropUseOriginal = (file: File) => {
+    void readFileAsDataUrl(file).then((dataUrl) => {
+      setUploadedImageKey(dataUrl);
+      setUploadedImageName(file.name);
+      setCropFile(null);
+      setComposerError(null);
+    });
   };
 
   const handlePublishPost = async (e: React.FormEvent) => {
@@ -708,6 +721,17 @@ export const CommunityPage: React.FC = () => {
           </aside>
         </div>
       </div>
+
+      {cropFile && (
+        <ImageCropDialog
+          file={cropFile}
+          title="Frame your studio image"
+          defaultFormatId="original"
+          onCancel={() => setCropFile(null)}
+          onUseOriginal={handleCropUseOriginal}
+          onApply={handleCropApplied}
+        />
+      )}
     </div>
   );
 };

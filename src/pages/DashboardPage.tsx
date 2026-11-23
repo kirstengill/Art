@@ -6,6 +6,8 @@ import { useArtVerse } from '../context/ArtVerseContext';
 import { artverseApi } from '../services/artverseApi';
 import type { ArtistCV } from '../types/artverse';
 import { ArtworkImage, ProfileAvatar } from '../data/artworkImages';
+import { ImageCropDialog, readFileAsDataUrl } from '../components/ui/ImageCropDialog';
+import { MyClassesSection } from '../components/classes/MyClassesSection';
 import {
   formatAvailabilityLabel,
   formatCategoryLabel,
@@ -50,6 +52,7 @@ export const DashboardPage: React.FC = () => {
   const [notificationActionError, setNotificationActionError] = useState<string | null>(null);
   const [profilePhotoUploading, setProfilePhotoUploading] = useState(false);
   const [profilePhotoError, setProfilePhotoError] = useState<string | null>(null);
+  const [profilePhotoCropFile, setProfilePhotoCropFile] = useState<File | null>(null);
   const [artistCv, setArtistCv] = useState<ArtistCV | null>(null);
   const [cvDraft, setCvDraft] = useState<Partial<ArtistCV>>({
     biography: '',
@@ -237,30 +240,22 @@ export const DashboardPage: React.FC = () => {
       return;
     }
 
-    const reader = new FileReader();
-    setProfilePhotoUploading(true);
-    reader.onload = async () => {
-      if (typeof reader.result !== 'string') {
-        setProfilePhotoError('Unable to read the selected image.');
-        setProfilePhotoUploading(false);
-        return;
-      }
+    // Open the built-in crop editor; upload continues once the photo is framed.
+    setProfilePhotoCropFile(file);
+  };
 
-      try {
-        await updateProfileAvatar(reader.result);
-      } catch (error) {
-        setProfilePhotoError(
-          error instanceof Error ? error.message : 'Unable to upload profile photo.'
-        );
-      } finally {
-        setProfilePhotoUploading(false);
-      }
-    };
-    reader.onerror = () => {
-      setProfilePhotoError('Unable to read the selected image.');
+  const uploadProfilePhoto = async (dataUrl: string) => {
+    setProfilePhotoUploading(true);
+    setProfilePhotoError(null);
+    try {
+      await updateProfileAvatar(dataUrl);
+    } catch (error) {
+      setProfilePhotoError(
+        error instanceof Error ? error.message : 'Unable to upload profile photo.'
+      );
+    } finally {
       setProfilePhotoUploading(false);
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const kpiCards =
@@ -333,12 +328,17 @@ export const DashboardPage: React.FC = () => {
             },
           ];
 
+  const profileBackdropImage =
+    role === 'artist'
+      ? currentUser?.coverUrl || currentUser?.avatarUrl || atelierCover
+      : atelierCover;
+
   return (
     <div className="w-full relative isolate">
-      <div 
+      <div
         className="absolute inset-0 -z-10"
         style={{
-          backgroundImage: `url("${atelierCover}")`,
+          backgroundImage: `url("${profileBackdropImage}")`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
           backgroundAttachment: 'fixed',
@@ -696,6 +696,8 @@ export const DashboardPage: React.FC = () => {
           )}
         </section>
         )}
+
+        {role === 'artist' && <MyClassesSection />}
 
         {role === 'artist' && (
           <section className="space-y-5 rounded-2xl border border-[#E6DFD3] bg-white p-6 sm:p-8">
@@ -1130,6 +1132,28 @@ export const DashboardPage: React.FC = () => {
           </section>
         )}
       </div>
+
+      {profilePhotoCropFile && (
+        <ImageCropDialog
+          file={profilePhotoCropFile}
+          title="Frame your profile photo"
+          defaultFormatId="square"
+          circular
+          formatOptions={[
+            { id: 'square', label: 'Square', ratio: 1 },
+            { id: 'original', label: 'Original', ratio: null },
+          ]}
+          onCancel={() => setProfilePhotoCropFile(null)}
+          onUseOriginal={(file) => {
+            setProfilePhotoCropFile(null);
+            void readFileAsDataUrl(file).then((dataUrl) => void uploadProfilePhoto(dataUrl));
+          }}
+          onApply={(result) => {
+            setProfilePhotoCropFile(null);
+            void uploadProfilePhoto(result.dataUrl);
+          }}
+        />
+      )}
     </div>
   );
 };

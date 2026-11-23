@@ -25,6 +25,9 @@ export interface OnlineClass {
   status: OnlineClassStatus;
   published: boolean;
   createdBy: string | null;
+  /** Display name (or handle) of the artist/admin who created the class, when joined. */
+  ownerName?: string | null;
+  ownerHandle?: string | null;
   createdAt: string;
   updatedAt: string;
 }
