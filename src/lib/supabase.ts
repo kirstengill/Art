@@ -8,7 +8,7 @@ import type {
 } from '../types/artverse';
 
 export const ARTWORK_IMAGE_BUCKET = 'artwork-images';
-export const PROFILE_IMAGE_BUCKET = 'profile-images';
+const PROFILE_IMAGE_BUCKET = 'profile-images';
 
 export interface SupabaseDatabase {
   public: {
@@ -278,48 +278,6 @@ async function uploadUserImage(
   }
 
     return supabase.storage.from(bucket).getPublicUrl(imagePath).data.publicUrl;
-}
-
-export async function getSupabaseAccessToken(): Promise<string | null> {
-  if (!supabase) return null;
-  const { data, error } = await supabase.auth.getSession();
-  if (error) throw error;
-  return data.session?.access_token ?? null;
-}
-
-/**
- * Subscribes to real-time message and offer updates for a specific conversation
- * when Supabase Realtime is configured.
- */
-export function subscribeToConversationRealtime(
-  conversationId: string,
-  onEvent: () => void
-): RealtimeChannel | null {
-  if (!supabase) return null;
-
-  return supabase
-    .channel(`conversation:${conversationId}`)
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'messages',
-        filter: `conversation_id=eq.${conversationId}`,
-      },
-      () => onEvent()
-    )
-    .on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'artwork_offers',
-        filter: `conversation_id=eq.${conversationId}`,
-      },
-      () => onEvent()
-    )
-    .subscribe();
 }
 
 export function subscribeToUserNotifications(

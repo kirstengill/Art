@@ -51,7 +51,7 @@ import {
 
 type ApiRequestInit = Omit<RequestInit, 'body'> & { body?: unknown };
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number | null,
@@ -65,7 +65,7 @@ export class ApiError extends Error {
   }
 }
 
-export interface CatalogResponse {
+interface CatalogResponse {
   profiles: Profile[];
   artworks: Artwork[];
   posts: CommunityPost[];
@@ -75,11 +75,11 @@ export interface CatalogResponse {
   savedArtworkIds: string[];
 }
 
-export interface ArtistsResponse {
+interface ArtistsResponse {
   artists: ArtistProfile[];
 }
 
-export class ApiClient {
+class ApiClient {
   private session: Session | null = null;
   private readonly baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 

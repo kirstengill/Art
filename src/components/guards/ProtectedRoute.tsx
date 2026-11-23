@@ -60,4 +60,3 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   return <>{children}</>;
 };
 
-export const RoleGuard: React.FC<ProtectedRouteProps> = ProtectedRoute;

@@ -5,7 +5,7 @@ export type AdminArtworkFilter = 'all' | 'direct';
 export type AdminCollectorApprovalFilter = 'all' | 'pending_approval' | 'approved' | 'rejected';
 export type AdminUserAction = 'block' | 'unblock' | 'delete';
 
-export interface AdminSeriesPoint {
+interface AdminSeriesPoint {
   date: string;
   count: number;
 }

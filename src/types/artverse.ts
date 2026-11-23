@@ -1,22 +1,6 @@
 export type UserRole = 'artist' | 'collector' | 'art_lover';
 export type AccountRole = UserRole | 'admin';
 
-// Role display labels
-export const ROLE_LABELS: Record<AccountRole, string> = {
-  admin: 'Administrator',
-  artist: 'Artist',
-  collector: 'Collector',
-  art_lover: 'Art Lover',
-};
-
-// Role descriptions
-export const ROLE_DESCRIPTIONS: Record<AccountRole, string> = {
-  admin: 'Full access to all platform features and management tools',
-  artist: 'Create profiles, upload artwork, offer pieces for sale',
-  collector: 'Browse artwork, purchase pieces, maintain personal collection gallery',
-  art_lover: 'Browse and view all publicly posted artwork',
-};
-
 // Feature permissions by role
 export const ROLE_PERMISSIONS: Record<AccountRole, {
   canBrowse: boolean;
@@ -90,7 +74,7 @@ export type OfferStatus =
 
 export type ArtistCVStatus = 'draft' | 'pending' | 'approved' | 'rejected';
 
-export type AccountStatus = 'active' | 'pending' | 'suspended' | 'deleted';
+type AccountStatus = 'active' | 'pending' | 'suspended' | 'deleted';
 
 export interface Profile {
   id: string;
@@ -258,16 +242,6 @@ export interface ArtistCV {
   updatedAt: string;
 }
 
-export interface ArtistCVReview {
-  id: string;
-  artistCvId: string;
-  artistId: string;
-  status: ArtistCVStatus;
-  feedback: string | null;
-  reviewedBy: string | null;
-  reviewedAt: string;
-}
-
 export interface PurchaseRequest {
   id: string;
   artworkId: string | null;
@@ -307,7 +281,7 @@ export interface UserNotification {
   createdAt: string;
 }
 
-export type DonationStatus = 'pending' | 'completed' | 'refunded' | 'failed';
+type DonationStatus = 'pending' | 'completed' | 'refunded' | 'failed';
 
 export interface Donation {
   id: string;
@@ -383,11 +357,6 @@ export interface ExhibitionSubmissionInput {
   exhibitionId: string;
   artworkId: string;
   curatorNotes?: string;
-}
-
-export interface ArtworkWithPurchase extends Artwork {
-  isPurchased: boolean;
-  purchase?: Purchase;
 }
 
 export interface ArtworkInput {

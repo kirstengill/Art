@@ -64,7 +64,7 @@ export interface SyncUserProfileParams {
 
 const USER_ROLES = ['artist', 'collector', 'art_lover'];
 
-export function sanitizeHandle(input: string): string {
+function sanitizeHandle(input: string): string {
   const cleaned = input
     .toLowerCase()
     .replace(/[^a-z0-9_]/g, '')

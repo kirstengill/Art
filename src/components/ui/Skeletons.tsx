@@ -5,7 +5,7 @@ interface SkeletonBoneProps {
   className?: string;
 }
 
-export const SkeletonBone: React.FC<SkeletonBoneProps> = ({ className = '' }) => (
+const SkeletonBone: React.FC<SkeletonBoneProps> = ({ className = '' }) => (
   <div aria-hidden="true" className={`artverse-skeleton ${className}`} />
 );
 
@@ -13,7 +13,7 @@ interface ArtworkCardSkeletonProps {
   aspectClass?: string;
 }
 
-export const ArtworkCardSkeleton: React.FC<ArtworkCardSkeletonProps> = ({
+const ArtworkCardSkeleton: React.FC<ArtworkCardSkeletonProps> = ({
   aspectClass = 'aspect-[4/5]',
 }) => {
   return (

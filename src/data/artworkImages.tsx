@@ -8,7 +8,7 @@ import artLapisRefraction from '../assets/images/art_lapis_refraction_1792993241
 import atelierEditorialCover from '../assets/images/atelier_editorial_cover_1792993242654.webp';
 import { ARTWORK_IMAGE_BUCKET } from '../lib/supabase';
 
-export const STUDIO_IMAGE_MAP: Record<string, string> = {
+const STUDIO_IMAGE_MAP: Record<string, string> = {
   hero_gilded_horizon: heroGildedHorizon,
   art_marble_form: artMarbleForm,
   art_nocturne_study: artNocturneStudy,
@@ -16,15 +16,6 @@ export const STUDIO_IMAGE_MAP: Record<string, string> = {
   art_lapis_refraction: artLapisRefraction,
   atelier_editorial_cover: atelierEditorialCover,
 };
-
-export const STUDIO_PRESET_OPTIONS = [
-  { key: 'hero_gilded_horizon', label: 'Impasto & Gold Leaf on Linen' },
-  { key: 'art_marble_form', label: 'Carved Carrara Marble Monolith' },
-  { key: 'art_nocturne_study', label: 'Silver Gelatin Venetian Study' },
-  { key: 'art_terracotta_study', label: 'Charcoal & Terracotta Rag Study' },
-  { key: 'art_lapis_refraction', label: 'Lapis Geometric Etching Edition' },
-  { key: 'atelier_editorial_cover', label: 'North-Lit Atelier Oil Study' },
-];
 
 export function resolveArtworkImageUrl(imageKey?: string | null): string | null {
   if (!imageKey) return null;

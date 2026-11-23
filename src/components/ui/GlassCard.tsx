@@ -38,10 +38,6 @@ const GlassCardBase: React.FC<GlassCardProps> = ({
   );
 };
 
-export const GlassCard: React.FC<GlassCardProps> = (props) => (
-  <GlassCardBase {...props} />
-);
-
 export const GlassPanel: React.FC<Omit<GlassCardProps, 'variant'>> = (props) => (
   <GlassCardBase {...props} variant="panel" />
 );
