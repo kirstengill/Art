@@ -1,49 +1,6 @@
 export type UserRole = 'artist' | 'collector' | 'art_lover';
 export type AccountRole = UserRole | 'admin';
 
-// Feature permissions by role
-export const ROLE_PERMISSIONS: Record<AccountRole, {
-  canBrowse: boolean;
-  canPurchase: boolean;
-  canUploadArtwork: boolean;
-  canCreatePosts: boolean;
-  canMakeOffers: boolean;
-  canViewCollection: boolean;
-}> = {
-  admin: {
-    canBrowse: true,
-    canPurchase: true,
-    canUploadArtwork: true,
-    canCreatePosts: true,
-    canMakeOffers: true,
-    canViewCollection: true,
-  },
-  artist: {
-    canBrowse: true,
-    canPurchase: false,
-    canUploadArtwork: true,
-    canCreatePosts: true,
-    canMakeOffers: false,
-    canViewCollection: true,
-  },
-  collector: {
-    canBrowse: true,
-    canPurchase: true,
-    canUploadArtwork: false,
-    canCreatePosts: false,
-    canMakeOffers: true,
-    canViewCollection: true,
-  },
-  art_lover: {
-    canBrowse: true,
-    canPurchase: false,
-    canUploadArtwork: false,
-    canCreatePosts: false,
-    canMakeOffers: false,
-    canViewCollection: false,
-  },
-};
-
 export const ARTWORK_CATEGORIES = [
   'ceramics',
   'mixed_media',
@@ -63,14 +20,6 @@ export type SaleMode =
   | 'buy_now'
   | 'negotiation_only'
   | 'buy_now_and_negotiation';
-
-export type OfferStatus =
-  | 'pending'
-  | 'accepted'
-  | 'rejected'
-  | 'countered'
-  | 'withdrawn'
-  | 'expired';
 
 export type ArtistCVStatus = 'draft' | 'pending' | 'approved' | 'rejected';
 
@@ -160,58 +109,6 @@ export interface PostComment {
   postId: string;
   authorId: string;
   body: string;
-  createdAt: string;
-}
-
-export interface Conversation {
-  id: string;
-  artworkId: string;
-  collectorId: string;
-  artistId: string;
-  lastMessagePreview: string;
-  lastMessageAt: string;
-  unreadCount?: number;
-  isDemo: boolean;
-  createdAt: string;
-}
-
-export interface ConversationMessage {
-  id: string;
-  conversationId: string;
-  senderId: string;
-  body: string;
-  attachmentName: string | null;
-  messageType: 'text' | 'offer_event' | 'system';
-  createdAt: string;
-}
-
-export interface ArtworkOffer {
-  id: string;
-  conversationId: string;
-  artworkId: string;
-  senderId: string;
-  recipientId: string;
-  amount: number;
-  currency: string;
-  status: OfferStatus;
-  note: string;
-  parentOfferId: string | null;
-  expiresAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface OrderIntent {
-  id: string;
-  artworkId: string;
-  buyerId: string;
-  sellerId: string;
-  offerId: string | null;
-  amount: number;
-  currency: string;
-  status: 'intent_created' | 'awaiting_payment' | 'cancelled' | 'completed';
-  shippingCity: string;
-  collectorNote: string;
   createdAt: string;
 }
 

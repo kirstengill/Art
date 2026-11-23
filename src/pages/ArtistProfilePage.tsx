@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowLeft, MessageSquare } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useArtVerse } from '../context/ArtVerseContext';
 import { artverseApi } from '../services/artverseApi';
 import type { ArtistCV } from '../types/artverse';
@@ -23,7 +23,6 @@ export const ArtistProfilePage: React.FC = () => {
     followedArtistIds,
     isLoadingCatalog,
     toggleFollowArtist,
-    openOrCreateConversation,
     currentUser,
   } = useArtVerse();
   const [artistCv, setArtistCv] = useState<ArtistCV | null>(null);
@@ -64,19 +63,6 @@ export const ArtistProfilePage: React.FC = () => {
   const artistWorks = artworks.filter((a) => a.artistId === artist.id);
   const artistPosts = posts.filter((p) => p.authorId === artist.id);
   const isFollowing = followedArtistIds.includes(artist.id);
-
-  const handleMessageArtist = async () => {
-    if (!currentUser) {
-      navigate('/login', { state: { from: { pathname: `/artists/${artist.id}` } } });
-      return;
-    }
-    if (artistWorks.length > 0) {
-      const conv = await openOrCreateConversation(artistWorks[0].id);
-      navigate(`/messages?conv=${conv.id}`);
-    } else {
-      navigate('/messages');
-    }
-  };
 
   return (
     <div className="w-full">
@@ -155,19 +141,6 @@ export const ArtistProfilePage: React.FC = () => {
               >
                 {isFollowing ? 'Following Studio' : 'Follow Artist'}
               </motion.button>
-              {(!currentUser ||
-                currentUser.role === 'collector' ||
-                currentUser.role === 'art_lover') && (
-                <motion.button
-                  type="button"
-                  whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-                  onClick={handleMessageArtist}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-medium bg-[#FAF8F3] border border-[#D8D0C1] text-[#141312] rounded-xl hover:border-[#B38B40] transition-colors whitespace-nowrap shrink-0"
-                >
-                  <MessageSquare className="w-3.5 h-3.5" />
-                  Message Studio
-                </motion.button>
-              )}
             </div>
           </div>
 

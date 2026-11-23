@@ -5,17 +5,14 @@ import {
   ArrowLeft,
   Bookmark,
   Expand,
-  MessageSquare,
   Search,
   ShoppingCart,
   X,
 } from 'lucide-react';
 import { useArtVerse } from '../context/ArtVerseContext';
 import { ArtworkImage, ProfileAvatar } from '../data/artworkImages';
-import { MakeOfferModal } from '../components/negotiation/MakeOfferModal';
 import { PurchaseRequestModal } from '../components/purchase/PurchaseRequestModal';
 import { ArtworkCard } from '../components/artwork/ArtworkCard';
-import { ROLE_PERMISSIONS } from '../types/artverse';
 import { isArtworkDirectlyPurchasable } from '../utils/purchaseRequests';
 import {
   formatAvailabilityLabel,
@@ -38,8 +35,6 @@ export const ArtworkDetailPage: React.FC = () => {
     followedArtistIds,
     toggleSaveArtwork,
     toggleFollowArtist,
-    openOrCreateConversation,
-    makeOffer,
     currentUser,
   } = useArtVerse();
 
@@ -52,7 +47,6 @@ export const ArtworkDetailPage: React.FC = () => {
   const [zoomOrigin, setZoomOrigin] = useState({ x: 50, y: 50 });
   const [isHoveringPlate, setIsHoveringPlate] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [offerModalOpen, setOfferModalOpen] = useState(false);
   const [purchaseModalOpen, setPurchaseModalOpen] = useState(false);
 
   if (!artwork) {
@@ -80,45 +74,11 @@ export const ArtworkDetailPage: React.FC = () => {
     artwork.availability,
     artwork.saleMode
   );
-  const canNegotiate =
-    artwork.availability !== 'sold' &&
-    (artwork.saleMode === 'negotiation_only' ||
-      artwork.saleMode === 'buy_now_and_negotiation');
-  
-  const permissions = currentUser
-    ? ROLE_PERMISSIONS[currentUser.role]
-    : ROLE_PERMISSIONS.art_lover;
   const canAcquire = canBuyNow;
-  const canContactArtist = !currentUser || (currentUser.role === 'collector' || currentUser.role === 'art_lover');
-  const canMakeOffer = permissions.canMakeOffers && canNegotiate;
 
   const moreFromGallery = artworks
     .filter((a) => a.id !== artwork.id)
     .slice(0, 3);
-
-  const handleContactArtist = async () => {
-    if (!currentUser) {
-      navigate('/login', { state: { from: location } });
-      return;
-    }
-    const conv = await openOrCreateConversation(artwork.id);
-    navigate(`/messages?conv=${conv.id}`);
-  };
-
-  const handleOfferSubmit = async (payload: {
-    amount: number;
-    currency: string;
-    note: string;
-  }) => {
-    const conv = await openOrCreateConversation(artwork.id);
-    await makeOffer({
-      conversationId: conv.id,
-      amount: payload.amount,
-      currency: payload.currency,
-      note: payload.note,
-    });
-    navigate(`/messages?conv=${conv.id}`);
-  };
 
   const handlePlatePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (shouldReduceMotion || activeView !== 'detail') return;
@@ -361,24 +321,7 @@ export const ArtworkDetailPage: React.FC = () => {
                   </motion.button>
                 )}
 
-                {canMakeOffer && (
-                  <motion.button
-                    type="button"
-                    whileHover={shouldReduceMotion ? undefined : { y: -1 }}
-                    whileTap={shouldReduceMotion ? undefined : { scale: 0.98 }}
-                    onClick={() => {
-                      if (!currentUser) {
-                        navigate('/login', { state: { from: location } });
-                        return;
-                      }
-                      setOfferModalOpen(true);
-                    }}
-                    className="flex-1 px-5 py-3 text-sm font-medium bg-[#B38B40] text-[#141312] rounded-xl hover:bg-[#C69D4E] transition-colors whitespace-nowrap"
-                  >
-                    Make an Offer
-                  </motion.button>
-                )}
-                {!canAcquire && !canMakeOffer && currentUser && (
+                {!canAcquire && currentUser && (
                   <motion.button
                     type="button"
                     whileHover={shouldReduceMotion ? undefined : { y: -1 }}
@@ -417,23 +360,11 @@ export const ArtworkDetailPage: React.FC = () => {
                   />
                   {isSaved ? 'Saved in Collection' : 'Save to Collection'}
                 </motion.button>
-
-                {canContactArtist && (
-                  <motion.button
-                    type="button"
-                    whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
-                    onClick={handleContactArtist}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-xl border border-[#DED6C6] bg-[#FAF8F3] text-[#3B352F] hover:border-[#B38B40] transition-colors whitespace-nowrap"
-                  >
-                    <MessageSquare className="w-3.5 h-3.5" />
-                    Contact Artist
-                  </motion.button>
-                )}
               </div>
 
               <p className="text-xs text-[#787066] leading-relaxed">
                 {artwork.saleMode === 'negotiation_only'
-                  ? 'This artist accepts acquisitions exclusively via private offer dialogue.'
+                  ? 'This work is offered by private negotiation. Enquiries are handled directly by the gallery.'
                   : 'Submit a purchase request for administrator review. Payment and delivery are coordinated manually.'}
               </p>
             </div>
@@ -552,13 +483,6 @@ export const ArtworkDetailPage: React.FC = () => {
           </motion.div>
         )}
       </AnimatePresence>
-
-      <MakeOfferModal
-        artwork={artwork}
-        isOpen={offerModalOpen}
-        onClose={() => setOfferModalOpen(false)}
-        onSubmitOffer={handleOfferSubmit}
-      />
 
       <PurchaseRequestModal
         artwork={artwork}

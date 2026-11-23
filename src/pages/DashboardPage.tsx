@@ -12,7 +12,6 @@ import {
   formatAvailabilityLabel,
   formatCategoryLabel,
   formatMoney,
-  formatOfferStatusLabel,
   formatRoleLabel,
   formatShortDate,
   formatSaleModeLabel,
@@ -26,8 +25,6 @@ export const DashboardPage: React.FC = () => {
   const shouldReduceMotion = useReducedMotion();
   const {
     artworks,
-    offers,
-    orderIntents,
     purchaseRequests,
     purchaseRequestError,
     purchases,
@@ -43,7 +40,6 @@ export const DashboardPage: React.FC = () => {
     logout,
     updateProfileAvatar,
     deleteArtwork,
-    getArtworkById,
     getProfileById,
   } = useArtVerse();
 
@@ -111,12 +107,6 @@ export const DashboardPage: React.FC = () => {
 
   const managedListings = artworks.filter(
     (art) => Boolean(managedOwnerId) && art.artistId === managedOwnerId
-  );
-
-  const incomingOffers = offers.filter(
-    (o) =>
-      managedListings.some((art) => art.id === o.artworkId) ||
-      o.recipientId === managedOwnerId
   );
 
   const savedWorks = artworks.filter((a) => savedArtworkIds.includes(a.id));
@@ -272,9 +262,9 @@ export const DashboardPage: React.FC = () => {
             sub: 'Across your listed works',
           },
           {
-            label: 'Collector Offers',
-            value: String(incomingOffers.length),
-            sub: `${incomingOffers.filter((offer) => offer.status === 'pending').length} awaiting response`,
+            label: 'Studio Dispatches',
+            value: String(posts.filter((post) => post.authorId === managedOwnerId).length),
+            sub: 'Stories published in your journal',
           },
           {
             label: 'Saved Artworks',
@@ -300,9 +290,9 @@ export const DashboardPage: React.FC = () => {
               sub: 'Approved purchases, saved across sessions',
             },
             {
-              label: 'Negotiation Intents',
-              value: String(orderIntents.length),
-              sub: 'Created during this session only',
+              label: 'Artists Followed',
+              value: String(followedArtistIds.length),
+              sub: 'Studios in your network',
             },
           ]
         : [
@@ -492,7 +482,7 @@ export const DashboardPage: React.FC = () => {
               </h3>
               <p className="text-sm text-[#5C554C] max-w-md mx-auto">
                 Upload your first original painting, sculpture, photograph, or edition to
-                open collector inquiries and offers.
+                open collector purchase requests.
               </p>
               <Link
                 to="/add-artwork"
@@ -864,59 +854,22 @@ export const DashboardPage: React.FC = () => {
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-serif text-2xl font-semibold text-[#141312]">
                 {role === 'artist'
-                  ? 'Recent Collector Offers'
+                  ? 'Studio Notifications'
                   : role === 'collector'
                     ? 'Purchase Requests & Notifications'
                     : 'Explore the Community'}
               </h2>
               <Link
-                to={role === 'artist' ? '/messages' : role === 'collector' ? '/collection' : '/community'}
+                to={role === 'collector' ? '/collection' : '/community'}
                 className="text-xs font-medium text-[#8C6828] hover:text-[#141312] transition-colors whitespace-nowrap"
               >
-                {role === 'artist'
-                  ? 'Open Negotiation Desk →'
-                  : role === 'collector'
-                    ? 'My Purchases →'
-                    : 'Open Community →'}
+                {role === 'collector'
+                  ? 'My Purchases →'
+                  : 'Open Community →'}
               </Link>
             </div>
 
-            {role === 'artist' ? incomingOffers.length === 0 ? (
-              <p className="text-sm text-[#6B655E]">No collector offers recorded yet.</p>
-            ) : (
-              <div className="divide-y divide-[#ECE6DA]">
-                {incomingOffers.slice(0, 4).map((offer) => {
-                  const art = getArtworkById(offer.artworkId);
-                  const sender = getProfileById(offer.senderId);
-                  return (
-                    <div
-                      key={offer.id}
-                      className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-serif text-lg font-semibold text-[#141312] truncate">
-                          {art?.title || 'Artwork'}
-                        </p>
-                        <p className="text-xs text-[#6B655E]">
-                          From {sender?.fullName} · {formatOfferStatusLabel(offer.status)}
-                        </p>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <p className="font-mono text-sm font-medium text-[#141312] tabular-nums">
-                          {formatMoney(offer.amount, offer.currency)} {offer.currency}
-                        </p>
-                        <Link
-                          to={`/messages?conv=${offer.conversationId}`}
-                          className="text-xs font-medium text-[#8C6828] hover:text-[#141312] transition-colors"
-                        >
-                          Respond →
-                        </Link>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : role === 'collector' ? (
+            {role === 'collector' ? (
               <div className="space-y-5">
                 {purchaseRequestError && (
                   <p role="alert" className="rounded-lg border border-red-300/40 bg-red-50 px-3 py-2 text-xs text-[#992E24]">

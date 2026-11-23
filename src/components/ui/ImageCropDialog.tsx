@@ -22,21 +22,21 @@ import { Crop, Loader2, RotateCcw, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-r
  * the crop's native resolution (no upscaling, high-quality encoding).
  */
 
-export interface CropFormatOption {
+interface CropFormatOption {
   id: string;
   label: string;
   /** Width / height ratio, or null for the image's own aspect ("Original / Fit"). */
   ratio: number | null;
 }
 
-export const CROP_FORMAT_OPTIONS: CropFormatOption[] = [
+const CROP_FORMAT_OPTIONS: CropFormatOption[] = [
   { id: 'original', label: 'Original', ratio: null },
   { id: 'square', label: 'Square', ratio: 1 },
   { id: 'portrait', label: 'Portrait', ratio: 4 / 5 },
   { id: 'landscape', label: 'Landscape', ratio: 16 / 9 },
 ];
 
-export interface CropApplyResult {
+interface CropApplyResult {
   dataUrl: string;
   width: number;
   height: number;

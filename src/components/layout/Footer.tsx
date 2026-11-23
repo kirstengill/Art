@@ -87,11 +87,6 @@ export const Footer: React.FC = () => {
                   Studio Journal & Feed
                 </Link>
               </li>
-              <li>
-                <Link to="/messages" className="hover:text-[#141312] transition-colors">
-                  Private Negotiations
-                </Link>
-              </li>
             </ul>
           </div>
 

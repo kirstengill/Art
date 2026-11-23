@@ -329,16 +329,8 @@ export const DiscoverPage: React.FC = () => {
             Direct Studio Provenance · Signed Certificates of Authenticity
           </span>
           <span>
-            Three Acquisition Modes: Direct Purchase · Private Offer · Hybrid
-            Collector Terms
+            Acquisition Modes: Direct Purchase · Curated Collector Terms
           </span>
-          <Link
-            to="/messages"
-            className="inline-flex items-center gap-1 font-medium text-[#9E7B3B] hover:text-[#141312] transition-colors whitespace-nowrap"
-          >
-            <span>Preview Collector Negotiation Desk</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
         </div>
       </div>
 

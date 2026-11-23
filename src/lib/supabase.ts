@@ -3,7 +3,6 @@ import type {
   AccountRole,
   ArtworkCategory,
   AvailabilityStatus,
-  OfferStatus,
   SaleMode,
 } from '../types/artverse';
 
@@ -50,45 +49,6 @@ export interface SupabaseDatabase {
           edition_info: string;
           featured: boolean;
           likes_count: number;
-          created_at: string;
-          updated_at: string;
-        };
-      } & { Insert: Record<string, unknown>; Update: Record<string, unknown>; Relationships: [] };
-      conversations: {
-        Row: {
-          id: string;
-          artwork_id: string;
-          collector_id: string;
-          artist_id: string;
-          last_message_preview: string;
-          last_message_at: string;
-          created_at: string;
-        };
-      } & { Insert: Record<string, unknown>; Update: Record<string, unknown>; Relationships: [] };
-      messages: {
-        Row: {
-          id: string;
-          conversation_id: string;
-          sender_id: string;
-          body: string;
-          attachment_name: string | null;
-          message_type: 'text' | 'offer_event' | 'system';
-          created_at: string;
-        };
-      } & { Insert: Record<string, unknown>; Update: Record<string, unknown>; Relationships: [] };
-      artwork_offers: {
-        Row: {
-          id: string;
-          conversation_id: string;
-          artwork_id: string;
-          sender_id: string;
-          recipient_id: string;
-          amount: number;
-          currency: string;
-          status: OfferStatus;
-          note: string;
-          parent_offer_id: string | null;
-          expires_at: string | null;
           created_at: string;
           updated_at: string;
         };

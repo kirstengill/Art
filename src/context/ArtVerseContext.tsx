@@ -25,10 +25,7 @@ import {
 import type {
   Artwork,
   ArtworkInput,
-  ArtworkOffer,
   CommunityPost,
-  Conversation,
-  ConversationMessage,
   Donation,
   DonationInput,
   Exhibition,
@@ -36,7 +33,6 @@ import type {
   ExhibitionStatus,
   ExhibitionSubmission,
   ExhibitionSubmissionInput,
-  OrderIntent,
   PostComment,
   Profile,
   Purchase,
@@ -50,10 +46,6 @@ interface ArtVerseContextValue {
   artworks: Artwork[];
   posts: CommunityPost[];
   comments: PostComment[];
-  conversations: Conversation[];
-  messages: ConversationMessage[];
-  offers: ArtworkOffer[];
-  orderIntents: OrderIntent[];
   purchases: Purchase[];
   purchaseArtworks: Artwork[];
   purchaseRequests: PurchaseRequest[];
@@ -70,17 +62,14 @@ interface ArtVerseContextValue {
   isAuthLoading: boolean;
   authError: string | null;
   isLoadingCatalog: boolean;
-  isLoadingThreads: boolean;
   isLoadingPurchases: boolean;
   catalogError: string | null;
-  threadError: string | null;
   purchaseError: string | null;
   purchaseRequestError: string | null;
   notificationError: string | null;
   donationError: string | null;
   exhibitionError: string | null;
   refreshCatalog: () => Promise<void>;
-  refreshConversations: () => Promise<void>;
   refreshPurchases: () => Promise<void>;
   refreshPurchaseRequests: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
@@ -111,30 +100,6 @@ interface ArtVerseContextValue {
   }) => Promise<CommunityPost>;
   addComment: (postId: string, body: string) => Promise<void>;
   toggleLikePost: (postId: string) => Promise<void>;
-  openOrCreateConversation: (artworkId: string) => Promise<Conversation>;
-  sendMessage: (
-    conversationId: string,
-    body: string,
-    attachmentName?: string
-  ) => Promise<void>;
-  makeOffer: (params: {
-    conversationId: string;
-    amount: number;
-    currency: string;
-    note: string;
-  }) => Promise<ArtworkOffer>;
-  respondToOffer: (params: {
-    offerId: string;
-    action: 'accept' | 'reject' | 'withdraw' | 'counter';
-    counterAmount?: number;
-    note?: string;
-  }) => Promise<void>;
-  createOrderIntent: (params: {
-    artworkId: string;
-    offerId?: string;
-    shippingCity: string;
-    collectorNote: string;
-  }) => Promise<OrderIntent>;
   fetchDonations: () => Promise<void>;
   createDonation: (payload: DonationInput) => Promise<Donation>;
   fetchExhibitions: (status?: ExhibitionStatus) => Promise<void>;
@@ -198,10 +163,6 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
   const [artworks, setArtworks] = useState<Artwork[]>([]);
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [comments, setComments] = useState<PostComment[]>([]);
-  const [conversations, setConversations] = useState<Conversation[]>([]);
-  const [messages, setMessages] = useState<ConversationMessage[]>([]);
-  const [offers, setOffers] = useState<ArtworkOffer[]>([]);
-  const [orderIntents, setOrderIntents] = useState<OrderIntent[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [purchaseArtworks, setPurchaseArtworks] = useState<Artwork[]>([]);
   const [purchaseRequests, setPurchaseRequests] = useState<PurchaseRequest[]>([]);
@@ -218,10 +179,8 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
   const [isAuthLoading, setIsAuthLoading] = useState(Boolean(supabase));
   const [authError, setAuthError] = useState<string | null>(null);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState<boolean>(true);
-  const [isLoadingThreads, setIsLoadingThreads] = useState<boolean>(true);
   const [isLoadingPurchases, setIsLoadingPurchases] = useState<boolean>(false);
   const [catalogError, setCatalogError] = useState<string | null>(null);
-  const [threadError, setThreadError] = useState<string | null>(null);
   const [purchaseError, setPurchaseError] = useState<string | null>(null);
   const [purchaseRequestError, setPurchaseRequestError] = useState<string | null>(null);
   const [notificationError, setNotificationError] = useState<string | null>(null);
@@ -467,44 +426,10 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [loadCatalog]);
 
-  const refreshConversations = useCallback(async () => {
-    const startedAt = Date.now();
-    setIsLoadingThreads(true);
-    setThreadError(null);
-    try {
-      if (currentUser && authMode === 'authenticated') {
-        const convData = await artverseApi.fetchConversations();
-        setConversations(convData.conversations);
-        setMessages(mergeChronologicalById(convData.messages));
-        setOffers(mergeChronologicalById(convData.offers));
-      } else {
-        setConversations([]);
-        setMessages([]);
-        setOffers([]);
-      }
-    } catch (err) {
-      setThreadError(
-        err instanceof Error ? err.message : 'Unable to load conversations.'
-      );
-      setConversations([]);
-      setMessages([]);
-      setOffers([]);
-    } finally {
-      const elapsed = Date.now() - startedAt;
-      if (elapsed < 260) {
-        await new Promise((resolve) => setTimeout(resolve, 260 - elapsed));
-      }
-      setIsLoadingThreads(false);
-    }
-  }, [authMode, currentUser]);
-
   useEffect(() => {
     let active = true;
     (async () => {
       await loadCatalog();
-      if (active && !currentUser) {
-        setIsLoadingThreads(false);
-      }
     })();
     return () => {
       active = false;
@@ -529,16 +454,11 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
         setSavedArtworkIds([]);
         setFollowedArtistIds([]);
         setLikedPostIds([]);
-        setOrderIntents([]);
         setPurchases([]);
         setPurchaseArtworks([]);
         setPurchasedArtworkIds([]);
         setPurchaseRequests([]);
         setNotifications([]);
-        setConversations([]);
-        setMessages([]);
-        setOffers([]);
-        setThreadError(null);
         return;
       }
 
@@ -573,25 +493,9 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
       setIsAuthLoading(true);
       window.setTimeout(() => {
         if (!active) return;
-        setIsLoadingThreads(true);
-        void syncSupabaseProfile(user)
-          .then(async () => {
-            if (!active) return;
-            const convData = await artverseApi.fetchConversations();
-            if (!active) return;
-            setConversations(convData.conversations);
-            setMessages(mergeChronologicalById(convData.messages));
-            setOffers(mergeChronologicalById(convData.offers));
-          })
-          .catch((err: unknown) => {
-            console.error('Supabase user is signed in, but application profile sync failed:', err);
-            setThreadError(
-              err instanceof Error ? err.message : 'Unable to synchronize account data.'
-            );
-          })
-          .finally(() => {
-            if (active) setIsLoadingThreads(false);
-          });
+        void syncSupabaseProfile(user).catch((err: unknown) => {
+          console.error('Supabase user is signed in, but application profile sync failed:', err);
+        });
       }, 0);
     });
     return () => {
@@ -729,15 +633,11 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
     setSavedArtworkIds([]);
     setFollowedArtistIds([]);
     setLikedPostIds([]);
-    setOrderIntents([]);
     setPurchases([]);
     setPurchaseArtworks([]);
     setPurchasedArtworkIds([]);
     setPurchaseRequests([]);
     setNotifications([]);
-    setConversations([]);
-    setMessages([]);
-    setOffers([]);
   }, []);
 
   const updateProfileAvatar = useCallback(
@@ -887,128 +787,6 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
       );
     },
     [authMode, currentUser]
-  );
-
-  const openOrCreateConversation = useCallback(
-    async (artworkId: string): Promise<Conversation> => {
-      requireAuthenticatedUser(authMode, currentUser);
-      const targetArt = artworks.find((a) => a.id === artworkId);
-      if (!targetArt) {
-        throw new Error('Artwork not found.');
-      }
-
-      const { conversation } = await artverseApi.openConversation(artworkId);
-      setConversations((prev) => mergeById([conversation], prev));
-      return conversation;
-    },
-    [artworks, authMode, currentUser]
-  );
-
-  const sendMessage = useCallback(
-    async (
-      conversationId: string,
-      body: string,
-      attachmentName?: string
-    ) => {
-      requireAuthenticatedUser(authMode, currentUser);
-      const targetConv = conversations.find((c) => c.id === conversationId);
-      if (!targetConv) {
-      throw new Error('Conversation not found.');
-      }
-      const { message } = await artverseApi.sendMessage(
-      conversationId,
-      body,
-      attachmentName
-      );
-      setMessages((prev) => mergeChronologicalById([message, ...prev]));
-      setConversations((prev) =>
-      prev.map((c) =>
-        c.id === conversationId
-          ? {
-              ...c,
-              lastMessagePreview: body.trim().slice(0, 140),
-              lastMessageAt: message.createdAt,
-              unreadCount: 0,
-            }
-          : c
-        )
-      );
-    },
-    [authMode, conversations, currentUser]
-  );
-
-  const makeOffer = useCallback(
-    async (params: {
-      conversationId: string;
-      amount: number;
-      currency: string;
-      note: string;
-    }): Promise<ArtworkOffer> => {
-      requireAuthenticatedUser(authMode, currentUser);
-      const targetConv = conversations.find((c) => c.id === params.conversationId);
-      if (!targetConv) {
-        throw new Error('Conversation not found.');
-      }
-
-      const { offer } = await artverseApi.submitOffer(params.conversationId, {
-        amount: params.amount,
-        currency: params.currency,
-        note: params.note,
-      });
-      const fresh = await artverseApi.fetchConversations();
-      setOffers((prev) => mergeChronologicalById([offer, ...fresh.offers, ...prev]));
-      setMessages((prev) => mergeChronologicalById([...fresh.messages, ...prev]));
-      setConversations((prev) => mergeById(fresh.conversations, prev));
-      return offer;
-    },
-    [authMode, conversations, currentUser]
-  );
-
-  const respondToOffer = useCallback(
-    async (params: {
-      offerId: string;
-      action: 'accept' | 'reject' | 'withdraw' | 'counter';
-      counterAmount?: number;
-      note?: string;
-    }) => {
-      requireAuthenticatedUser(authMode, currentUser);
-      const targetOffer = offers.find((o) => o.id === params.offerId);
-      if (!targetOffer) {
-        throw new Error('Offer not found.');
-      }
-
-      const res = await artverseApi.respondToOffer(params.offerId, {
-        action: params.action,
-        counterAmount: params.counterAmount,
-        note: params.note,
-      });
-      const fresh = await artverseApi.fetchConversations();
-      const latestOffers = res.counterOffer
-        ? [res.updatedOffer, res.counterOffer, ...fresh.offers]
-        : [res.updatedOffer, ...fresh.offers];
-      setOffers((prev) => mergeChronologicalById([...latestOffers, ...prev]));
-      setMessages((prev) => mergeChronologicalById([...fresh.messages, ...prev]));
-      setConversations((prev) => mergeById(fresh.conversations, prev));
-    },
-    [authMode, currentUser, offers]
-  );
-
-  const createOrderIntent = useCallback(
-    async (params: {
-      artworkId: string;
-      offerId?: string;
-      shippingCity: string;
-      collectorNote: string;
-    }): Promise<OrderIntent> => {
-      requireAuthenticatedUser(authMode, currentUser);
-      const art = artworks.find((a) => a.id === params.artworkId);
-      if (!art) throw new Error('Artwork not found.');
-
-      const { order } = await artverseApi.createOrderIntent(params);
-      setOrderIntents((prev) => mergeById([order], prev));
-      return order;
-    },
-    [artworks, authMode, currentUser]
   );
 
   const fetchDonations = useCallback(async () => {
@@ -1197,10 +975,6 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
       artworks,
       posts,
       comments,
-      conversations,
-      messages,
-      offers,
-      orderIntents,
       purchases,
       purchaseArtworks,
       purchaseRequests,
@@ -1217,17 +991,14 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
       isAuthLoading,
       authError,
       isLoadingCatalog,
-      isLoadingThreads,
       isLoadingPurchases,
       catalogError,
-      threadError,
       purchaseError,
       purchaseRequestError,
       notificationError,
       donationError,
       exhibitionError,
       refreshCatalog: loadCatalog,
-      refreshConversations,
       refreshPurchases,
       refreshPurchaseRequests,
       refreshNotifications,
@@ -1244,11 +1015,6 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
       createCommunityPost,
       addComment,
       toggleLikePost,
-      openOrCreateConversation,
-      sendMessage,
-      makeOffer,
-      respondToOffer,
-      createOrderIntent,
       fetchDonations,
       createDonation,
       fetchExhibitions,
@@ -1268,10 +1034,6 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
       artworks,
       posts,
       comments,
-      conversations,
-      messages,
-      offers,
-      orderIntents,
       purchases,
       purchaseArtworks,
       purchaseRequests,
@@ -1286,17 +1048,14 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
       isAuthLoading,
       authError,
       isLoadingCatalog,
-      isLoadingThreads,
       isLoadingPurchases,
       catalogError,
-      threadError,
       purchaseError,
       purchaseRequestError,
       notificationError,
       donationError,
       exhibitionError,
       loadCatalog,
-      refreshConversations,
       refreshPurchases,
       refreshPurchaseRequests,
       refreshNotifications,
@@ -1313,11 +1072,6 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
       createCommunityPost,
       addComment,
       toggleLikePost,
-      openOrCreateConversation,
-      sendMessage,
-      makeOffer,
-      respondToOffer,
-      createOrderIntent,
       fetchDonations,
       createDonation,
       fetchExhibitions,

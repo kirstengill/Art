@@ -1,16 +1,16 @@
 # LOUVRE SINGA — Fine-Art Gallery & Collector Platform
 
-LOUVRE SINGA is a digital fine-art gallery and collector community where artists publish original works with transparent acquisition modes, collectors purchase or negotiate artwork-linked offers, and art enthusiasts engage with studio dispatches.
+LOUVRE SINGA is a digital fine-art gallery and collector community where artists publish original works with transparent acquisition modes, collectors purchase artwork through administrator-reviewed purchase requests, and art enthusiasts engage with studio dispatches.
 
 ## User Roles
 
 LOUVRE SINGA implements a **role-based access control system** with three user types:
 
-| Role | Can Browse | Can Purchase | Can Upload Artwork | Can Create Posts | Can Negotiate | Has Collection |
-|------|------------|--------------|------------------|-----------------|---------------|----------------|
-| **Art Lover** | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **Collector** | ✅ | ✅ | ❌ | ❌ | ✅ | ✅ |
-| **Artist** | ✅ | ❌ | ✅ | ✅ | ❌ | ❌ |
+| Role | Can Browse | Can Purchase | Can Upload Artwork | Can Create Posts | Has Collection |
+|------|------------|--------------|------------------|-----------------|----------------|
+| **Art Lover** | ✅ | ❌ | ❌ | ❌ | ❌ |
+| **Collector** | ✅ | ✅ | ❌ | ❌ | ✅ |
+| **Artist** | ✅ | ❌ | ✅ | ✅ | ❌ |
 
 **Note:** The current application requires a signed-in Collector to open the artwork catalogue, artist directory, and artwork detail routes. These pages are not included in the public SEO sitemap and must not be made indexable by weakening their existing access controls.
 
@@ -18,11 +18,10 @@ LOUVRE SINGA implements a **role-based access control system** with three user t
 
 - **Discover / Exhibition Salon (`/`)**: Editorial hero, featured studio works, thematic collector capsules, featured artist roster, and community journal dispatches.
 - **Artwork Gallery (`/gallery`)**: Responsive catalogue with search by title, medium, or artist; category filters (`Painting`, `Photography`, `Sculpture`, `Drawing`, `Digital Art`); Saved shortlist filter; and sorting by newest, price, or popularity.
-- **Artwork Details (`/artwork/:id`)**: High-resolution framing & surface inspection views, lightbox plate viewer, museum accession metadata (`dl`), and three artist-selectable sales modes:
+- **Artwork Details (`/artwork/:id`)**: High-resolution framing & surface inspection views, lightbox plate viewer, museum accession metadata (`dl`), and artist-selectable sales modes:
   1. `Buy Now` (opens an administrator-mediated purchase request for available direct-sale works; requests do not collect payment or mark artwork sold)
-  2. `Negotiation Only` (private collector offer workflow)
-  3. `Buy Now + Negotiation`
-- **Artists Directory & Studio Profiles (`/artists`, `/artists/:id`)**: Atelier cover photography, artist biographies, portfolio grids, follow controls, and direct studio inquiry actions.
+  2. `Private Negotiation` (offered by private negotiation; enquiries are handled directly by the gallery)
+- **Artists Directory & Studio Profiles (`/artists`, `/artists/:id`)**: Atelier cover photography, artist biographies, portfolio grids, and follow controls.
 - **Community Journal (`/community`)**: Post composer with optional catalogue artwork reference, appreciation likes, expandable comments, share links, and atelier follow controls.
 - **Built-in image cropping**: Selecting an image on the device opens the in-app crop editor (`src/components/ui/ImageCropDialog.tsx`) before upload — for artwork plates, community post images, profile pictures (artists and collectors), and class thumbnails. Users pan, zoom, and rotate (90° steps), pick an output format (Original, Square, Portrait, Landscape), preview the result, or keep the untouched original file. Output is encoded from the source pixels at the crop's native resolution, so signatures, edges, and details are not cut off unless the artist chooses to crop them.
 - **Online Classes (`/online-classes`)**: Class catalogue powered by the `public.online_classes` table and the `online-class-thumbnails` bucket.
@@ -30,11 +29,7 @@ LOUVRE SINGA implements a **role-based access control system** with three user t
   - Admins keep full control in `/admin` → Online Classes: view every class with its owner, edit, delete, publish, or unpublish, and monitor totals, published/unpublished counts, and active (live/scheduled) classes.
   - Published classes are publicly viewable by signed-in members and anonymous visitors; enrollment and watching still benefit from a signed-in account (RLS: only `published = true` rows are public; artists see their own drafts; admins see everything).
 - **Artist profile background**: An artist's atelier cover banner (`/artists/:id`) and dashboard backdrop use the artist's dedicated cover image when set, and fall back to the artist's profile picture (`profiles.avatar_url`) so an uploaded profile photo automatically becomes their profile background.
-- **Private Messages & Price Negotiation (`/messages`)**:
-  - 3-column desktop layout (Inbox · Private Conversation · Artwork & Offer Dossier) and responsive mobile inbox/chat/drawer layout.
-  - Every thread is linked to a specific artwork and tracks `pending`, `accepted`, `rejected`, `countered`, `withdrawn`, and `expired` offer states.
-  - Messaging, offers, responses, and purchase intents require a signed-in account and are persisted through the API.
-  - **Collectors only**: Can create offers and negotiate prices
+- **Private conversations removed**: The private artist ↔ collector messaging / offer negotiation feature (`/messages`, `conversations`, `messages`, `artwork_offers`, and purchase intents) has been retired. Its database tables are kept as legacy records with all client-facing grants revoked (see `supabase/migrations/20261120000000_remove_private_conversations.sql`); collector acquisition now flows exclusively through the administrator-reviewed purchase request workflow.
 
 - **Purchase requests**: Visitors can submit buyer contact and delivery details for available direct-sale artwork. Requests are stored separately from artist-visible orders and can only be accessed or status-managed through administrator-protected server routes.
 - **Collector Collection Gallery (`/collection`)**:
@@ -53,7 +48,7 @@ LOUVRE SINGA implements a **role-based access control system** with three user t
 
 ## Architecture & Database Setup
 
-- **Supabase is the single persistent backend**: Supabase Postgres stores profiles, private account details, artwork, community activity, saved collections, inquiries/offers, purchase intents, and administrator-only purchase requests. The Express API uses the caller's verified Supabase access token for ordinary operations and the server-only Supabase secret for trusted operations.
+- **Supabase is the single persistent backend**: Supabase Postgres stores profiles, private account details, artwork, community activity, saved collections, and administrator-reviewed purchase requests. The Express API uses the caller's verified Supabase access token for ordinary operations and the server-only Supabase secret for trusted operations.
 - **Vercel deployment**: `api/[...path].ts` exposes the Express API as a Vercel Function; the API rewrite in `vercel.json` routes `/api/*` to that function. Configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in Vercel for the browser build, and `SUPABASE_URL` and `SUPABASE_ANON_KEY` (or the matching `VITE_` variables) for the API function. Both sets must point to the same Supabase project; Vite embeds its variables at build time, while the API reads its variables at function runtime. The ignored local `.env` file is not deployed. `SUPABASE_SECRET_KEY` is also required at runtime for profile synchronization and must remain server-only. Redeploy after changing environment variables.
 - **Authentication**: Supabase Auth is the only account/session provider. Email/password registration and sign-in use the existing Supabase Auth flow; explore remains available without signing in. Public signup accepts Artist, Collector, or Art Lover. The user's role is read from their `public.profiles` row; profile roles cannot be changed through authenticated profile updates.
 - **Artwork storage**: Images go to the existing public `artwork-images` bucket. Uploads are restricted to authenticated artist accounts and a folder named for their Auth user ID; MIME types are JPEG, PNG, WebP, or GIF, up to 10 MB. Artwork metadata references the public Storage URL.

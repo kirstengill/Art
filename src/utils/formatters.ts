@@ -2,7 +2,6 @@ import type {
   AccountRole,
   ArtworkCategory,
   AvailabilityStatus,
-  OfferStatus,
   SaleMode,
 } from '../types/artverse';
 
@@ -35,8 +34,8 @@ export function formatCategoryLabel(category: ArtworkCategory): string {
 export function formatSaleModeLabel(mode: SaleMode): string {
   const map: Record<SaleMode, string> = {
     buy_now: 'Direct Purchase',
-    negotiation_only: 'By Offer Only',
-    buy_now_and_negotiation: 'Direct Purchase · Open to Offers',
+    negotiation_only: 'Private Negotiation',
+    buy_now_and_negotiation: 'Direct Purchase',
   };
   return map[mode] || mode;
 }
@@ -50,17 +49,6 @@ export function formatAvailabilityLabel(status: AvailabilityStatus): string {
   return map[status] || status;
 }
 
-export function formatOfferStatusLabel(status: OfferStatus): string {
-  const map: Record<OfferStatus, string> = {
-    pending: 'Pending Response',
-    accepted: 'Offer Accepted',
-    rejected: 'Declined',
-    countered: 'Countered',
-    withdrawn: 'Withdrawn',
-    expired: 'Expired',
-  };
-  return map[status] || status;
-}
 
 export function formatRoleLabel(role: AccountRole): string {
   const map: Record<AccountRole, string> = {
@@ -85,16 +73,3 @@ export function formatShortDate(iso: string): string {
   }
 }
 
-export function formatTimeStamp(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
-}

@@ -30,14 +30,11 @@ import type { AdminCollectorApprovalFilter, AdminUserAction } from './src/types/
 import {
   addArtworkToExhibition,
   addCommentInDb,
-  appendMessageToDb,
   checkArtworkPurchased,
   createDonationInDb,
   createExhibitionInDb,
   createExhibitionSubmissionInDb,
-  createOfferInDb,
   createPostInDb,
-  createPurchaseIntentInDb,
   createPurchaseRequestInDb,
   getAllDonations,
   getArtists,
@@ -47,8 +44,6 @@ import {
   getExhibitionById,
   getExhibitions,
   getExhibitionSubmissions,
-  getConversationsForParticipant,
-  getOrCreateArtworkConversation,
   getNotificationsForUser,
   getPublicCommunityFeed,
   getPublicCatalog,
@@ -63,7 +58,6 @@ import {
   toggleFollowInDb,
   togglePostLikeInDb,
   toggleSavedArtworkInDb,
-  transitionOfferStatusInDb,
   upsertArtworkListing,
   updateExhibitionInDb,
   updateExhibitionSubmissionStatus,
@@ -746,105 +740,6 @@ function createApp() {
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to toggle appreciation.';
       res.status(500).json({ error: message });
-    }
-  });
-
-  app.get('/api/conversations', requireAuth, async (req: AuthRequest, res) => {
-    try {
-      if (!req.supabase) throw new Error('Supabase database access is not configured.');
-      const data = await getConversationsForParticipant(req.supabase, req.user!.uid);
-      res.json(data);
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to load conversations.';
-      res.status(500).json({ error: message });
-    }
-  });
-
-  app.post('/api/conversations/open', requireAuth, async (req: AuthRequest, res) => {
-    try {
-      if (!req.supabase) throw new Error('Supabase database access is not configured.');
-      const conversation = await getOrCreateArtworkConversation(
-        req.supabase,
-        req.user!.uid,
-        req.body.artworkId
-      );
-      res.status(201).json({ conversation });
-    } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to open conversation.';
-      const status = message.startsWith('Forbidden:') ? 403 : 400;
-      res.status(status).json({ error: message });
-    }
-  });
-
-  app.post('/api/conversations/:id/messages', requireAuth, async (req: AuthRequest, res) => {
-    try {
-      if (!req.supabase) throw new Error('Supabase database access is not configured.');
-      const message = await appendMessageToDb(
-        req.supabase,
-        req.user!.uid,
-        req.params.id,
-        req.body.body,
-        req.body.attachmentName
-      );
-      res.status(201).json({ message });
-    } catch (error: unknown) {
-      const errMessage = error instanceof Error ? error.message : 'Failed to send message.';
-      const status = errMessage.startsWith('Forbidden:') ? 403 : 400;
-      res.status(status).json({ error: errMessage });
-    }
-  });
-
-  app.post('/api/conversations/:id/offers', requireAuth, async (req: AuthRequest, res) => {
-    try {
-      if (!req.supabase) throw new Error('Supabase database access is not configured.');
-      const offer = await createOfferInDb(req.supabase, {
-        senderUid: req.user!.uid,
-        conversationId: req.params.id,
-        amount: Number(req.body.amount),
-        currency: req.body.currency || 'USD',
-        note: req.body.note || '',
-      });
-      res.status(201).json({ offer });
-    } catch (error: unknown) {
-      const errMessage = error instanceof Error ? error.message : 'Failed to create offer.';
-      const status = errMessage.startsWith('Forbidden:') ? 403 : 400;
-      res.status(status).json({ error: errMessage });
-    }
-  });
-
-  app.post('/api/offers/:id/respond', requireAuth, async (req: AuthRequest, res) => {
-    try {
-      if (!req.supabase) throw new Error('Supabase database access is not configured.');
-      const result = await transitionOfferStatusInDb(req.supabase, {
-        actorUid: req.user!.uid,
-        offerId: req.params.id,
-        action: req.body.action,
-        counterAmount: req.body.counterAmount ? Number(req.body.counterAmount) : undefined,
-        note: req.body.note,
-      });
-      res.json(result);
-    } catch (error: unknown) {
-      const errMessage = error instanceof Error ? error.message : 'Failed to respond to offer.';
-      const status = errMessage.startsWith('Forbidden:') ? 403 : 400;
-      res.status(status).json({ error: errMessage });
-    }
-  });
-
-  app.post('/api/orders/intent', requireAuth, async (req: AuthRequest, res) => {
-    try {
-      if (!req.supabase) throw new Error('Supabase database access is not configured.');
-      const order = await createPurchaseIntentInDb(req.supabase, {
-        buyerUid: req.user!.uid,
-        artworkId: req.body.artworkId,
-        offerId: req.body.offerId,
-        shippingCity: req.body.shippingCity || '',
-        collectorNote: req.body.collectorNote || '',
-      });
-      res.status(201).json({ order });
-    } catch (error: unknown) {
-      const errMessage = error instanceof Error ? error.message : 'Failed to create order intent.';
-      const status = errMessage.startsWith('Forbidden:') ? 403 : 400;
-      res.status(status).json({ error: errMessage });
     }
   });
 

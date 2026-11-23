@@ -3,12 +3,9 @@ import { supabase } from '../lib/supabase';
 import type {
   Artwork,
   ArtworkInput,
-  ArtworkOffer,
   ArtistCV,
   ArtistProfile,
   CommunityPost,
-  Conversation,
-  ConversationMessage,
   Donation,
   DonationInput,
   Exhibition,
@@ -16,7 +13,6 @@ import type {
   ExhibitionStatus,
   ExhibitionSubmission,
   ExhibitionSubmissionInput,
-  OrderIntent,
   PurchaseRequest,
   PurchaseRequestReceipt,
   PostComment,
@@ -326,67 +322,7 @@ class ApiClient {
     return this.request(`/api/posts/${postId}/like`, { method: 'POST' });
   }
 
-  // Conversations and offers
-  fetchConversations(): Promise<{
-    conversations: Conversation[];
-    messages: ConversationMessage[];
-    offers: ArtworkOffer[];
-  }> {
-    return this.request('/api/conversations');
-  }
-
-  openConversation(artworkId: string): Promise<{ conversation: Conversation }> {
-    return this.request('/api/conversations/open', {
-      method: 'POST',
-      body: { artworkId },
-    });
-  }
-
-  sendMessage(
-    conversationId: string,
-    body: string,
-    attachmentName?: string
-  ): Promise<{ message: ConversationMessage }> {
-    return this.request(`/api/conversations/${conversationId}/messages`, {
-      method: 'POST',
-      body: { body, attachmentName },
-    });
-  }
-
-  submitOffer(
-    conversationId: string,
-    payload: { amount: number; currency: string; note: string }
-  ): Promise<{ offer: ArtworkOffer }> {
-    return this.request(`/api/conversations/${conversationId}/offers`, {
-      method: 'POST',
-      body: payload,
-    });
-  }
-
-  respondToOffer(
-    offerId: string,
-    payload: {
-      action: 'accept' | 'reject' | 'withdraw' | 'counter';
-      counterAmount?: number;
-      note?: string;
-    }
-  ): Promise<{ updatedOffer: ArtworkOffer; counterOffer: ArtworkOffer | null }> {
-    return this.request(`/api/offers/${offerId}/respond`, {
-      method: 'POST',
-      body: payload,
-    });
-  }
-
-  // Orders and purchase requests
-  createOrderIntent(payload: {
-    artworkId: string;
-    offerId?: string;
-    shippingCity: string;
-    collectorNote: string;
-  }): Promise<{ order: OrderIntent }> {
-    return this.request('/api/orders/intent', { method: 'POST', body: payload });
-  }
-
+  // Purchase requests
   createPurchaseRequest(payload: PurchaseRequestInput): Promise<{ order: PurchaseRequestReceipt }> {
     return this.request('/api/purchase-requests', { method: 'POST', body: payload });
   }

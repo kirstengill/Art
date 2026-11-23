@@ -24,7 +24,6 @@ import { AboutPage } from './pages/AboutPage';
 
 // Lazy load heavy pages - note: these use named exports
 const DiscoverPage = lazy(() => import('./pages/DiscoverPage').then((m) => ({ default: m.DiscoverPage })));
-const MessagesPage = lazy(() => import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
 const AddArtworkPage = lazy(() => import('./pages/AddArtworkPage').then((m) => ({ default: m.AddArtworkPage })));
 const CollectedGalleryPage = lazy(() => import('./pages/CollectedGalleryPage').then((m) => ({ default: m.CollectedGalleryPage })));
@@ -125,7 +124,6 @@ const ScrollAndAnimateRoutes: React.FC = () => {
               <Route path="/artists/:id" element={<ArtistProfilePage />} />
               <Route path="/community" element={<CommunityPage />} />
               <Route path="/about" element={<AboutPage />} />
-              <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
               <Route path="/dashboard" element={<ProtectedRoute><DashboardRedirect /></ProtectedRoute>} />
               <Route path="/dashboard/artist" element={<ProtectedRoute allowedRoles={['artist']}><DashboardPage /></ProtectedRoute>} />
               <Route path="/dashboard/collector" element={<ProtectedRoute allowedRoles={['collector']}><DashboardPage /></ProtectedRoute>} />
