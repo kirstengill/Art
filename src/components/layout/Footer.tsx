@@ -1,6 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { FaInstagram, FaTiktok, FaWhatsapp } from 'react-icons/fa6';
+import { useArtVerse } from '../../context/ArtVerseContext';
+import { dashboardPathForRole } from '../../utils/roleRoutes';
 
 const HELPLINE_LINKS = [
   {
@@ -35,13 +37,16 @@ const HELPLINE_LINKS = [
 });
 
 export const Footer: React.FC = () => {
+  const { currentUser } = useArtVerse();
+  // Signed-in members land on their dashboard; the home page stays public-only.
+  const brandDestination = currentUser ? dashboardPathForRole(currentUser.role) : '/';
   return (
     <footer className="bg-[#F3EFE6] border-t border-[#E6DFD3] text-[#5C554C]">
       <div className="max-w-[1360px] mx-auto px-5 sm:px-8 py-14">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10 pb-10 border-b border-[#E6DFD3]">
           <div className="md:col-span-2 space-y-3">
             <Link
-              to="/"
+              to={brandDestination}
               className="font-serif text-2xl font-semibold text-[#141312] tracking-wide inline-block hover:text-[#B38B40] transition-colors"
             >
               Louvre Singa

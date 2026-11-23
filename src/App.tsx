@@ -50,6 +50,18 @@ const DashboardRedirect: React.FC = () => {
   ) : null;
 };
 
+/**
+ * Signed-in members never see the marketing home page: `/` redirects them to
+ * their role dashboard (and every logged-in "Home" button in the navbar is
+ * hidden). Signing out restores the public home page.
+ */
+const GuestOnlyHome: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { currentUser, isAuthLoading } = useArtVerse();
+  if (isAuthLoading) return <PageLoader />;
+  if (currentUser) return <Navigate to={dashboardPathForRole(currentUser.role)} replace />;
+  return <>{children}</>;
+};
+
 const ScrollAndAnimateRoutes: React.FC = () => {
   const location = useLocation();
   const shouldReduceMotion = useReducedMotion();
@@ -104,7 +116,7 @@ const ScrollAndAnimateRoutes: React.FC = () => {
         >
           <Suspense fallback={<PageLoader />}>
             <Routes location={location}>
-              <Route path="/" element={<LandingPage />} />
+              <Route path="/" element={<GuestOnlyHome><LandingPage /></GuestOnlyHome>} />
               <Route path="/home" element={<DiscoverPage />} />
               <Route path="/explore" element={<GalleryPage />} />
               <Route path="/gallery" element={<GalleryPage />} />

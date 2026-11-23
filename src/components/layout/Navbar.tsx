@@ -46,6 +46,11 @@ export const Navbar: React.FC = () => {
     setMobileOpen(false);
   };
 
+  // Signed-in members never see the home page or its button; the brand logo
+  // takes them to their role dashboard instead.
+  const navLinks = currentUser ? PUBLIC_LINKS.filter((item) => item.to !== '/') : PUBLIC_LINKS;
+  const brandDestination = currentUser ? dashboardPathForRole(currentUser.role) : '/';
+
   return (
     <header 
       className="sticky top-0 z-50 border-b border-white/10"
@@ -58,7 +63,7 @@ export const Navbar: React.FC = () => {
       <div className="max-w-[1400px] mx-auto flex items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6 lg:px-8 h-16 sm:h-18">
         {/* Brand */}
         <Link
-          to="/"
+          to={brandDestination}
           className="whitespace-nowrap shrink-0 transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#C59B47]"
         >
           <img src={louvreSingaLogo} alt="Louvre Singa Logo" className="h-10 sm:h-12 w-auto mix-blend-mode-lighten" />
@@ -69,7 +74,7 @@ export const Navbar: React.FC = () => {
           aria-label="Primary navigation"
           className="hidden lg:flex items-center gap-1 text-sm font-medium"
         >
-          {PUBLIC_LINKS.map((item) => {
+          {navLinks.map((item) => {
             const collectorOnly = item.to === '/gallery' || item.to === '/artists';
             if (collectorOnly && (!currentUser || currentUser.role !== 'collector')) return null;
             const active = isActive(item.to);
@@ -250,7 +255,7 @@ export const Navbar: React.FC = () => {
             }}
           >
             <nav className="px-4 py-4 space-y-2">
-              {PUBLIC_LINKS.map((item) => {
+              {navLinks.map((item) => {
                 const collectorOnly = item.to === '/gallery' || item.to === '/artists';
                 if (collectorOnly && (!currentUser || currentUser.role !== 'collector')) return null;
                 return (
