@@ -22,6 +22,7 @@ import {
   persistImageBeforeSave,
   publishArtworkWithSynchronizedProfile,
 } from '../services/artworkPublishing';
+import type { OptimizedImage } from '../services/imageOptimization';
 import type {
   Artwork,
   ArtworkInput,
@@ -87,17 +88,17 @@ interface ArtVerseContextValue {
     location?: string;
   }) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfileAvatar: (imageDataUrl: string) => Promise<void>;
+  updateProfileAvatar: (image: OptimizedImage) => Promise<void>;
   toggleSaveArtwork: (artworkId: string) => Promise<void>;
   toggleFollowArtist: (artistId: string) => Promise<void>;
-  publishOrUpdateArtwork: (input: ArtworkInput) => Promise<Artwork>;
+  publishOrUpdateArtwork: (input: ArtworkInput, image?: OptimizedImage) => Promise<Artwork>;
   deleteArtwork: (artworkId: string) => Promise<void>;
   createCommunityPost: (payload: {
     title: string;
     body: string;
     artworkId?: string;
     imageKey?: string;
-  }) => Promise<CommunityPost>;
+  }, image?: OptimizedImage) => Promise<CommunityPost>;
   addComment: (postId: string, body: string) => Promise<void>;
   toggleLikePost: (postId: string) => Promise<void>;
   fetchDonations: () => Promise<void>;
@@ -641,9 +642,9 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
   }, []);
 
   const updateProfileAvatar = useCallback(
-    async (imageDataUrl: string) => {
+    async (image: OptimizedImage) => {
       requireAuthenticatedUser(authMode, currentUser);
-      const avatarUrl = await uploadProfileImage(imageDataUrl, currentUser.id);
+      const avatarUrl = await uploadProfileImage(image, currentUser.id);
       const { profile } = await artverseApi.syncProfile({ avatarUrl });
       setCurrentUser(profile);
       setProfiles((previous) => mergeById([profile], previous));
@@ -686,7 +687,7 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const publishOrUpdateArtwork = useCallback(
-    async (input: ArtworkInput): Promise<Artwork> => {
+    async (input: ArtworkInput, image?: OptimizedImage): Promise<Artwork> => {
       requireAuthenticatedUser(authMode, currentUser);
       if (currentUser.role !== 'artist') {
         throw new Error('An artist account is required to publish artwork.');
@@ -706,14 +707,15 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
             );
           }
         },
-        (dataUrl) => uploadArtworkImage(dataUrl, currentUser.id),
+        (optimizedImage) => uploadArtworkImage(optimizedImage, currentUser.id),
         async (imageKey) => {
           const { artwork: savedArtwork } = await artverseApi.saveArtwork({
             ...input,
             imageKey,
           });
           return savedArtwork;
-        }
+        },
+        image
       );
       setArtworks((prev) => mergeById([artwork], prev));
       return artwork;
@@ -736,18 +738,19 @@ export const ArtVerseProvider: React.FC<{ children: React.ReactNode }> = ({
       body: string;
       artworkId?: string;
       imageKey?: string;
-    }): Promise<CommunityPost> => {
+    }, image?: OptimizedImage): Promise<CommunityPost> => {
       requireAuthenticatedUser(authMode, currentUser);
       if (currentUser.role !== 'artist') {
         throw new Error('An artist account is required to publish community posts.');
       }
       const post = await persistImageBeforeSave(
         payload.imageKey,
-        (dataUrl) => uploadArtworkImage(dataUrl, currentUser.id),
+        (optimizedImage) => uploadArtworkImage(optimizedImage, currentUser.id),
         async (imageKey) => {
           const result = await artverseApi.createPost({ ...payload, imageKey });
           return result.post;
-        }
+        },
+        image
       );
       setPosts((prev) => mergeById([post], prev));
       return post;

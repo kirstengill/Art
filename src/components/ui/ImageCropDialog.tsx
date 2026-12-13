@@ -7,6 +7,12 @@ import React, {
   useState,
 } from 'react';
 import { Crop, Loader2, RotateCcw, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  formatImageSize,
+  MAX_IMAGE_SOURCE_BYTES,
+  optimizeImage,
+  type OptimizedImage,
+} from '../../services/imageOptimization';
 
 /**
  * Built-in Louvre Singa image cropping editor.
@@ -17,9 +23,7 @@ import { Crop, Loader2, RotateCcw, RotateCw, X, ZoomIn, ZoomOut } from 'lucide-r
  * suitable output format (original aspect, square, portrait, landscape), and
  * preview the framed result before anything is uploaded.
  *
- * The original file is never destroyed: "Use original image" returns the
- * untouched file, and cropped output is re-encoded from the source pixels at
- * the crop's native resolution (no upscaling, high-quality encoding).
+ * Crops are encoded locally and optimised before being passed to an uploader.
  */
 
 interface CropFormatOption {
@@ -37,27 +41,12 @@ const CROP_FORMAT_OPTIONS: CropFormatOption[] = [
 ];
 
 interface CropApplyResult {
-  dataUrl: string;
-  width: number;
-  height: number;
-  mimeType: string;
+  image: OptimizedImage;
 }
 
 const MAX_OUTPUT_EDGE = 4096;
 const ENCODE_QUALITY = 0.92;
 const MAX_ZOOM = 4;
-
-export function readFileAsDataUrl(file: File | Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') resolve(reader.result);
-      else reject(new Error('Unable to read the selected image.'));
-    };
-    reader.onerror = () => reject(new Error('Unable to read the selected image.'));
-    reader.readAsDataURL(file);
-  });
-}
 
 interface ImageCropDialogProps {
   file: File;
@@ -69,9 +58,9 @@ interface ImageCropDialogProps {
   circular?: boolean;
   title?: string;
   onCancel: () => void;
-  /** Receives the untouched original file — the original is preserved. */
-  onUseOriginal: (file: File) => void;
-  /** Receives the cropped result, already encoded at source quality. */
+  /** Receives an optimised image while retaining the original proportions. */
+  onUseOriginal: (result: CropApplyResult) => void;
+  /** Receives the locally cropped and optimised image. */
   onApply: (result: CropApplyResult) => void;
 }
 
@@ -103,16 +92,29 @@ export const ImageCropDialog: React.FC<ImageCropDialogProps> = ({
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [dragging, setDragging] = useState(false);
   const [encoding, setEncoding] = useState(false);
+  const [processingProgress, setProcessingProgress] = useState(0);
   const [previewing, setPreviewing] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
+  const processingController = useRef<AbortController | null>(null);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const pointers = useRef(new Map<number, PointerState>());
   const pinchBase = useRef<{ distance: number; zoom: number } | null>(null);
 
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
   // Load the selected file.
   useEffect(() => {
+    setImage(null);
+    setImageUrl(null);
+    if (file.size > MAX_IMAGE_SOURCE_BYTES) {
+      setError('Images must be 150 MB or smaller to process safely in this browser.');
+      return;
+    }
     const objectUrl = URL.createObjectURL(file);
     const element = new Image();
     element.onload = () => {
@@ -313,42 +315,75 @@ export const ImageCropDialog: React.FC<ImageCropDialogProps> = ({
       setError('Unable to prepare the preview, please try again.');
       return;
     }
-    setPreviewUrl(canvas.toDataURL(pickMimeType(file.type), ENCODE_QUALITY));
-    setPreviewing(true);
+    try {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, pickMimeType(file.type), ENCODE_QUALITY)
+      );
+      if (!blob) throw new Error('Unable to prepare the preview, please try again.');
+      setPreviewUrl(URL.createObjectURL(blob));
+      setPreviewing(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to prepare the preview.');
+    }
   };
 
-  const handleApply = async () => {
-    if (!image) return;
+  const processImage = async (
+    source: File,
+    callback: (result: CropApplyResult) => void
+  ) => {
+    const controller = new AbortController();
+    processingController.current = controller;
     setEncoding(true);
+    setProcessingProgress(0);
     setError(null);
     try {
-      const canvas = renderCropToCanvas();
-      if (!canvas) throw new Error('Unable to process the crop, please try again.');
-      const mimeType = pickMimeType(file.type);
-      if (canvas.toBlob) {
-        const blob = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(resolve, mimeType, ENCODE_QUALITY)
-        );
-        if (blob) {
-          onApply({
-            dataUrl: await readFileAsDataUrl(blob),
-            width: canvas.width,
-            height: canvas.height,
-            mimeType,
-          });
-          return;
-        }
-      }
-      onApply({ dataUrl: canvas.toDataURL(mimeType, ENCODE_QUALITY), width: canvas.width, height: canvas.height, mimeType });
+      const image = await optimizeImage(source, {
+        signal: controller.signal,
+        originalSizeBytes: file.size,
+        onProgress: setProcessingProgress,
+      });
+      callback({ image });
     } catch (reason) {
+      if (controller.signal.aborted) return;
       setError(reason instanceof Error ? reason.message : 'Unable to apply the crop.');
     } finally {
+      processingController.current = null;
       setEncoding(false);
     }
   };
 
+  const handleApply = async () => {
+    if (!image) return;
+    const canvas = renderCropToCanvas();
+    if (!canvas) {
+      setError('Unable to process the crop, please try again.');
+      return;
+    }
+    const mimeType = pickMimeType(file.type);
+    try {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, mimeType, ENCODE_QUALITY)
+      );
+      if (!blob) throw new Error('Unable to encode the cropped image. Please try again.');
+      const extension = mimeType === 'image/jpeg' ? 'jpg' : mimeType.split('/')[1];
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'image';
+      const croppedFile = new File([blob], `${baseName}.${extension}`, {
+        type: mimeType,
+        lastModified: file.lastModified,
+      });
+      await processImage(croppedFile, onApply);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to apply the crop.');
+    }
+  };
+
   const handleUseOriginal = async () => {
-    onUseOriginal(file);
+    await processImage(file, onUseOriginal);
+  };
+
+  const handleCancel = () => {
+    processingController.current?.abort();
+    onCancel();
   };
 
   const imageStyle: React.CSSProperties = image
@@ -364,7 +399,7 @@ export const ImageCropDialog: React.FC<ImageCropDialogProps> = ({
       className="fixed inset-0 z-[80] flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-4"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !encoding) onCancel();
+        if (event.target === event.currentTarget) handleCancel();
       }}
     >
       <section
@@ -380,7 +415,7 @@ export const ImageCropDialog: React.FC<ImageCropDialogProps> = ({
           </div>
           <button
             type="button"
-            onClick={onCancel}
+            onClick={handleCancel}
             aria-label="Cancel cropping"
             className="rounded-lg border border-[#E0D8C8] p-1.5 text-[#655d50] hover:border-[#B38B40] hover:text-[#141312]"
           >
@@ -548,8 +583,7 @@ export const ImageCropDialog: React.FC<ImageCropDialogProps> = ({
           <div className="flex gap-2.5">
             <button
               type="button"
-              onClick={onCancel}
-              disabled={encoding}
+              onClick={handleCancel}
               className="rounded-xl border border-[#E0D8C8] px-4 py-2.5 text-xs font-medium text-[#3B352F] hover:border-[#B38B40] disabled:opacity-50"
             >
               Cancel
@@ -561,10 +595,15 @@ export const ImageCropDialog: React.FC<ImageCropDialogProps> = ({
               className="inline-flex items-center gap-2 rounded-xl bg-[#B38B40] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#C69D4E] disabled:opacity-50"
             >
               {encoding && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-              Apply Crop
+              {encoding ? `Optimising… ${processingProgress}%` : 'Apply Crop'}
             </button>
           </div>
         </footer>
+        {encoding && (
+          <p role="status" className="border-t border-[#E6DFD3] px-5 py-3 text-center text-xs text-[#6b6456]">
+            Optimising {formatImageSize(file.size)} locally. The original image is not uploaded.
+          </p>
+        )}
       </section>
     </div>
   );

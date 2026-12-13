@@ -5,6 +5,7 @@ import type {
   AvailabilityStatus,
   SaleMode,
 } from '../types/artverse';
+import type { OptimizedImage } from '../services/imageOptimization';
 
 export const ARTWORK_IMAGE_BUCKET = 'artwork-images';
 const PROFILE_IMAGE_BUCKET = 'profile-images';
@@ -149,13 +150,13 @@ export const supabase: SupabaseClient<SupabaseDatabase> | null = isSupabaseConfi
   : null;
 
 export async function uploadArtworkImage(
-  dataUrl: string,
+  image: OptimizedImage,
   artistId: string
 ): Promise<string> {
-  return uploadUserImage(
-    dataUrl,
-    artistId,
+  return uploadImageToStorage(
     ARTWORK_IMAGE_BUCKET,
+    artistId,
+    image,
     ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
     10 * 1024 * 1024,
     'Artwork'
@@ -163,45 +164,41 @@ export async function uploadArtworkImage(
 }
 
 export async function uploadProfileImage(
-  dataUrl: string,
+  image: OptimizedImage,
   userId: string
 ): Promise<string> {
-  return uploadUserImage(
-    dataUrl,
-    userId,
+  return uploadImageToStorage(
     PROFILE_IMAGE_BUCKET,
+    userId,
+    image,
     ['image/jpeg', 'image/png', 'image/webp'],
     5 * 1024 * 1024,
     'Profile'
   );
 }
 
-async function uploadUserImage(
-  dataUrl: string,
-  ownerId: string,
+export async function uploadImageToStorage(
   bucket: string,
+  ownerId: string,
+  image: OptimizedImage,
   allowedTypes: string[],
   maxBytes: number,
-  imageLabel: 'Artwork' | 'Profile'
+  imageLabel: 'Artwork' | 'Profile' | 'Thumbnail'
 ): Promise<string> {
   if (!supabase || !isSupabaseConfigured) {
     throw new Error('Supabase Storage is not configured.');
   }
 
-  const imageMatch = dataUrl.match(
-    /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z\d+/]+={0,2})$/
-  );
-  if (!imageMatch || !allowedTypes.includes(imageMatch[1])) {
+  const { file } = image;
+  if (image.optimized !== true) {
+    throw new Error(`${imageLabel} images must be optimised in the browser before upload.`);
+  }
+  if (!(file instanceof Blob) || !allowedTypes.includes(file.type)) {
     const supportedTypes =
       imageLabel === 'Artwork' ? 'JPEG, PNG, WebP, or GIF' : 'JPEG, PNG, or WebP';
     throw new Error(`${imageLabel} images must be ${supportedTypes} files.`);
   }
-
-  const [, contentType, encodedImage] = imageMatch;
-  const imageBytes = Uint8Array.from(atob(encodedImage), (character) =>
-    character.charCodeAt(0)
-  );
-  if (imageBytes.byteLength > maxBytes) {
+  if (file.size > maxBytes) {
     throw new Error(
       `${imageLabel} images must be ${maxBytes / (1024 * 1024)} MB or smaller.`
     );
@@ -223,21 +220,25 @@ async function uploadUserImage(
     'image/webp': 'webp',
     'image/gif': 'gif',
   };
-  const imagePath = `${user.id}/${crypto.randomUUID()}.${extensionByType[contentType]}`;
+  const extension = extensionByType[file.type];
+  if (!extension) {
+    throw new Error(`${imageLabel} image has an unsupported output format.`);
+  }
+  const imagePath = `${user.id}/${crypto.randomUUID()}.${extension}`;
   const { error } = await supabase.storage
     .from(bucket)
-    .upload(imagePath, imageBytes, {
+    .upload(imagePath, file, {
       cacheControl: '3600',
-      contentType,
+      contentType: file.type,
       upsert: false,
     });
   if (error) {
-      throw new Error(
-        `Unable to upload ${imageLabel.toLowerCase()} image to Supabase Storage: ${error.message}`
-      );
+    throw new Error(
+      `Unable to upload ${imageLabel.toLowerCase()} image to Supabase Storage: ${error.message}`
+    );
   }
 
-    return supabase.storage.from(bucket).getPublicUrl(imagePath).data.publicUrl;
+  return supabase.storage.from(bucket).getPublicUrl(imagePath).data.publicUrl;
 }
 
 export function subscribeToUserNotifications(

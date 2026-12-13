@@ -38,6 +38,12 @@ import type {
   AdminUserRecord,
   AdminUserStatusResult,
 } from '../types/admin';
+import type {
+  LiveStreamClass,
+  LiveStreamInput,
+  LiveStreamMessageKind,
+  LiveStreamReactionType,
+} from '../types/liveStreaming';
 import type { PurchaseRequestInput } from '../utils/purchaseRequests';
 import {
   reportNetworkIssue,
@@ -567,6 +573,107 @@ class ApiClient {
     return this.request(`/api/exhibitions/submissions/${encodeURIComponent(submissionId)}`, {
       method: 'PATCH',
       body: { status, notes },
+    });
+  }
+
+  // Live streaming (LiveKit + Supabase Realtime)
+  fetchLiveStreams(): Promise<{ classes: LiveStreamClass[] }> {
+    return this.request('/api/live-streams');
+  }
+
+  fetchMyLiveStreams(): Promise<{ classes: LiveStreamClass[] }> {
+    return this.request('/api/live-streams/mine');
+  }
+
+  createLiveStream(input: LiveStreamInput): Promise<{ class: LiveStreamClass }> {
+    return this.request('/api/live-streams', { method: 'POST', body: input });
+  }
+
+  getLiveStream(id: string): Promise<{ class: LiveStreamClass }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}`);
+  }
+
+  startLiveStream(id: string): Promise<{ class: LiveStreamClass }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/start`, { method: 'POST' });
+  }
+
+  joinLiveStream(
+    id: string,
+    role?: 'viewer' | 'artist'
+  ): Promise<{ join: { class: LiveStreamClass; token: string; url: string; mode: 'viewer' | 'artist' } }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/join`, {
+      method: 'POST',
+      body: { role },
+    });
+  }
+
+  endLiveStream(id: string): Promise<{ class: LiveStreamClass }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/end`, { method: 'POST' });
+  }
+
+  cancelLiveStream(id: string): Promise<{ class: LiveStreamClass }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/cancel`, { method: 'POST' });
+  }
+
+  sendLiveMessage(
+    id: string,
+    body: string,
+    kind?: LiveStreamMessageKind
+  ): Promise<{ message: unknown }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/messages`, {
+      method: 'POST',
+      body: { body, kind },
+    });
+  }
+
+  deleteLiveMessage(id: string, messageId: string): Promise<{ id: string }> {
+    return this.request(
+      `/api/live-streams/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}`,
+      { method: 'DELETE' }
+    );
+  }
+
+  sendLiveReaction(id: string, type: LiveStreamReactionType): Promise<{ reaction: unknown }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/reactions`, {
+      method: 'POST',
+      body: { type },
+    });
+  }
+
+  reportLiveClass(id: string, reason: string): Promise<{ report: unknown }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/reports`, {
+      method: 'POST',
+      body: { reason },
+    });
+  }
+
+  leaveLiveStream(id: string, participantId: string): Promise<{ class: LiveStreamClass }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/leave`, {
+      method: 'POST',
+      body: { participantId },
+    });
+  }
+
+  fetchLiveStreamViewers(id: string): Promise<{ viewers: Array<{ participantId: string; role: string }> }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/viewers`);
+  }
+
+  // Admin live streaming management
+  fetchAdminLiveStreams(): Promise<{ classes: LiveStreamClass[] }> {
+    return this.request('/api/admin/live-streams');
+  }
+
+  fetchAdminLiveStreamReports(): Promise<{ reports: unknown[] }> {
+    return this.request('/api/admin/live-streams/reported');
+  }
+
+  fetchAdminLiveStreamAnalytics(): Promise<{ analytics: unknown }> {
+    return this.request('/api/admin/live-streams/analytics');
+  }
+
+  terminateLiveStream(id: string): Promise<{ class: LiveStreamClass }> {
+    return this.request(`/api/admin/live-streams/${encodeURIComponent(id)}/terminate`, {
+      method: 'POST',
     });
   }
 }

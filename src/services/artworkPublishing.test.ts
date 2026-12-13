@@ -4,19 +4,30 @@ import {
   persistImageBeforeSave,
   publishArtworkWithSynchronizedProfile,
 } from './artworkPublishing.ts';
+import type { OptimizedImage } from './imageOptimization.ts';
+
+const optimizedImage: OptimizedImage = {
+  optimized: true,
+  file: new File([new Uint8Array([1, 2, 3])], 'artwork.webp', { type: 'image/webp' }),
+  originalBytes: 100,
+  optimizedBytes: 3,
+  savingsPercent: 97,
+};
 
 test('uploads a community post image before saving the post', async () => {
   const calls: string[] = [];
   const post = await persistImageBeforeSave(
-    'data:image/png;base64,abc',
-    async () => {
+    undefined,
+    async (image) => {
+      assert.equal(image, optimizedImage);
       calls.push('upload');
       return 'https://storage.example.test/post.png';
     },
     async (imageKey) => {
       calls.push(`save:${imageKey}`);
       return { imageKey };
-    }
+    },
+    optimizedImage
   );
 
   assert.deepEqual(calls, ['upload', 'save:https://storage.example.test/post.png']);
@@ -41,7 +52,7 @@ test('preserves a linked artwork image without uploading it again', async () => 
 test('synchronizes, uploads the image, then publishes using the storage URL', async () => {
   const calls: string[] = [];
   const artwork = await publishArtworkWithSynchronizedProfile(
-    'data:image/png;base64,abc',
+    '',
     async () => {
       calls.push('sync');
     },
@@ -52,7 +63,8 @@ test('synchronizes, uploads the image, then publishes using the storage URL', as
     async (imageKey) => {
       calls.push(`publish:${imageKey}`);
       return { imageKey };
-    }
+    },
+    optimizedImage
   );
 
   assert.deepEqual(calls, [
@@ -80,7 +92,8 @@ test('does not upload or publish if profile synchronization fails', async () => 
       async () => {
         calls.push('publish');
         return undefined;
-      }
+      },
+      optimizedImage
     ),
     /profile sync failed/
   );
@@ -104,7 +117,8 @@ test('does not publish an artwork record if image upload fails', async () => {
       async () => {
         calls.push('publish');
         return undefined;
-      }
+      },
+      optimizedImage
     ),
     /storage upload failed/
   );

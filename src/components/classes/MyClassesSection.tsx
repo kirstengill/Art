@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarDays, Loader2, Pencil, Trash2, Upload, Video, X } from 'lucide-react';
 import { useArtVerse } from '../../context/ArtVerseContext';
-import { supabase } from '../../lib/supabase';
+import { supabase, uploadImageToStorage } from '../../lib/supabase';
 import {
   createOnlineClass,
   deleteMyOnlineClass,
@@ -9,7 +9,8 @@ import {
   setMyOnlineClassPublished,
   updateMyOnlineClass,
 } from '../../db/onlineClassesRepository';
-import { ImageCropDialog, readFileAsDataUrl } from '../ui/ImageCropDialog';
+import { ImageCropDialog } from '../ui/ImageCropDialog';
+import { formatImageSize, type OptimizedImage } from '../../services/imageOptimization';
 import type {
   OnlineClass,
   OnlineClassCategory,
@@ -88,6 +89,7 @@ export const MyClassesSection: React.FC = () => {
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [imageNotice, setImageNotice] = useState<string | null>(null);
 
   const artistId = currentUser?.role === 'artist' ? currentUser.id : null;
 
@@ -144,43 +146,38 @@ export const MyClassesSection: React.FC = () => {
       setError('Class thumbnails must be JPEG, PNG, or WebP images.');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Class thumbnails must be 5 MB or smaller before cropping.');
-      return;
-    }
     if (!supabase) {
-      setError('Thumbnail upload is unavailable because Supabase is not configured.');
+      setError('Thumbnail upload is unavailable because Louvre Singa is not configured.');
       return;
     }
     setError(null);
     setCropFile(file);
   };
 
-  const uploadThumbnail = async (dataUrl: string) => {
-    if (!supabase || !currentUser) return;
-    const storage = supabase.storage;
+  const uploadThumbnail = async (image: OptimizedImage) => {
+    if (!supabase || !currentUser) {
+      setError('Thumbnail upload is unavailable because Louvre Singa or your account is not ready.');
+      return;
+    }
     setUploading(true);
     setError(null);
+    setImageNotice(null);
     try {
-      const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,/);
-      if (!match) throw new Error('Please crop the thumbnail again.');
-      const mimeType = match[1];
-      const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), (character) =>
-        character.charCodeAt(0)
+      const thumbnailUrl = await uploadImageToStorage(
+        'online-class-thumbnails',
+        currentUser.id,
+        image,
+        ['image/jpeg', 'image/png', 'image/webp'],
+        5 * 1024 * 1024,
+        'Thumbnail'
       );
-      if (bytes.byteLength > 5 * 1024 * 1024) {
-        throw new Error('Cropped thumbnail must be 5 MB or smaller.');
-      }
-      const extension = mimeType.split('/')[1].replace('jpeg', 'jpg');
-      const path = `${currentUser.id}/${crypto.randomUUID()}.${extension}`;
-      const { error: uploadError } = await storage
-        .from('online-class-thumbnails')
-        .upload(path, bytes, { cacheControl: '3600', contentType: mimeType, upsert: false });
-      if (uploadError) throw new Error(`Unable to upload thumbnail: ${uploadError.message}`);
       setForm((value) => ({
         ...value,
-        thumbnailUrl: storage.from('online-class-thumbnails').getPublicUrl(path).data.publicUrl,
+        thumbnailUrl,
       }));
+      setImageNotice(
+        `Optimised ${formatImageSize(image.originalBytes)} to ${formatImageSize(image.optimizedBytes)}.`
+      );
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to upload thumbnail.');
     } finally {
@@ -359,7 +356,7 @@ export const MyClassesSection: React.FC = () => {
             Class thumbnail
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#E0D8C8] px-3 py-2.5 text-xs text-[#3B352F] hover:border-[#B38B40]">
-                <Upload className="h-3.5 w-3.5" /> {uploading ? 'Uploading…' : 'Upload image'}
+                <Upload className="h-3.5 w-3.5" /> {uploading ? 'Uploading optimised image…' : 'Upload image'}
                 <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading} onChange={handleThumbnailSelected} className="sr-only" />
               </label>
               {form.thumbnailUrl && (
@@ -368,6 +365,7 @@ export const MyClassesSection: React.FC = () => {
                 </button>
               )}
             </div>
+            {imageNotice && <p role="status" className="mt-2 text-[10px] text-emerald-700">{imageNotice}</p>}
           </div>
         </div>
 
@@ -483,13 +481,13 @@ export const MyClassesSection: React.FC = () => {
             { id: 'original', label: 'Original', ratio: null },
           ]}
           onCancel={() => setCropFile(null)}
-          onUseOriginal={(file) => {
+          onUseOriginal={({ image }) => {
             setCropFile(null);
-            void readFileAsDataUrl(file).then((dataUrl) => void uploadThumbnail(dataUrl));
+            void uploadThumbnail(image);
           }}
-          onApply={(result) => {
+          onApply={({ image }) => {
             setCropFile(null);
-            void uploadThumbnail(result.dataUrl);
+            void uploadThumbnail(image);
           }}
         />
       )}

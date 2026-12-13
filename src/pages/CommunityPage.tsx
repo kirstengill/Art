@@ -1,10 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowUpRight, Check, Heart, ImagePlus, MessageCircle, Share2, X } from 'lucide-react';
 import { useArtVerse } from '../context/ArtVerseContext';
-import { ArtworkImage, ProfileAvatar } from '../data/artworkImages';
-import { ImageCropDialog, readFileAsDataUrl } from '../components/ui/ImageCropDialog';
+import { ArtworkImage, ProfileAvatar, resolveArtworkImageUrl } from '../data/artworkImages';
+import { ImageCropDialog } from '../components/ui/ImageCropDialog';
+import { formatImageSize, type OptimizedImage } from '../services/imageOptimization';
 import {
   formatMoney,
   formatRoleLabel,
@@ -35,7 +36,8 @@ export const CommunityPage: React.FC = () => {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [selectedArtworkId, setSelectedArtworkId] = useState<string>('');
-  const [uploadedImageKey, setUploadedImageKey] = useState<string | undefined>();
+  const [uploadedImage, setUploadedImage] = useState<OptimizedImage | null>(null);
+  const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   const [uploadedImageName, setUploadedImageName] = useState('');
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [cropFileName, setCropFileName] = useState('');
@@ -45,6 +47,12 @@ export const CommunityPage: React.FC = () => {
   const [expandedComments, setExpandedComments] = useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
   const [copiedPostId, setCopiedPostId] = useState<string | null>(null);
+  const [lightbox, setLightbox] = useState<{ postId: string; src: string; alt: string } | null>(null);
+
+  useEffect(() => {
+    if (!uploadedImageUrl) return;
+    return () => URL.revokeObjectURL(uploadedImageUrl);
+  }, [uploadedImageUrl]);
 
   const handlePostImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -54,31 +62,18 @@ export const CommunityPage: React.FC = () => {
       setComposerError('Please upload a JPEG, PNG, or WebP image file.');
       return;
     }
-    if (file.size > 4.5 * 1024 * 1024) {
-      setComposerError('Image file must be under 4.5 MB.');
-      return;
-    }
-
     // Open the built-in crop editor before the image is attached.
     setCropFile(file);
     setCropFileName(file.name);
     setComposerError(null);
   };
 
-  const handleCropApplied = (result: { dataUrl: string }) => {
-    setUploadedImageKey(result.dataUrl);
+  const handleImageOptimized = (result: { image: OptimizedImage }) => {
+    setUploadedImage(result.image);
+    setUploadedImageUrl(URL.createObjectURL(result.image.file));
     setUploadedImageName(cropFileName || 'Image');
     setCropFile(null);
     setComposerError(null);
-  };
-
-  const handleCropUseOriginal = (file: File) => {
-    void readFileAsDataUrl(file).then((dataUrl) => {
-      setUploadedImageKey(dataUrl);
-      setUploadedImageName(file.name);
-      setCropFile(null);
-      setComposerError(null);
-    });
   };
 
   const handlePublishPost = async (e: React.FormEvent) => {
@@ -100,12 +95,13 @@ export const CommunityPage: React.FC = () => {
         title: title.trim() || 'Community Note',
         body: body.trim(),
         artworkId: selectedArtworkId || undefined,
-        imageKey: uploadedImageKey || linked?.imageKey,
-      });
+        imageKey: uploadedImage ? undefined : linked?.imageKey,
+      }, uploadedImage ?? undefined);
       setTitle('');
       setBody('');
       setSelectedArtworkId('');
-      setUploadedImageKey(undefined);
+      setUploadedImage(null);
+      setUploadedImageUrl(null);
       setUploadedImageName('');
     } catch (err) {
       setComposerError(
@@ -258,15 +254,16 @@ export const CommunityPage: React.FC = () => {
                     className="sr-only"
                   />
                 </label>
-                {uploadedImageKey && (
+                {uploadedImage && (
                   <>
                     <span className="text-xs text-[#5C554C] truncate max-w-48">
-                      {uploadedImageName}
+                      {uploadedImageName} · {formatImageSize(uploadedImage.originalBytes)} → {formatImageSize(uploadedImage.optimizedBytes)}
                     </span>
                     <button
                       type="button"
                       onClick={() => {
-                        setUploadedImageKey(undefined);
+                        setUploadedImage(null);
+                        setUploadedImageUrl(null);
                         setUploadedImageName('');
                       }}
                       aria-label="Remove uploaded image"
@@ -278,10 +275,10 @@ export const CommunityPage: React.FC = () => {
                 )}
               </div>
 
-              {uploadedImageKey && (
+              {uploadedImage && uploadedImageUrl && (
                 <div className="h-48 max-w-md overflow-hidden rounded-lg border border-[#E6DFD3]">
                   <ArtworkImage
-                    imageKey={uploadedImageKey}
+                    imageKey={uploadedImageUrl}
                     alt="Selected studio photograph preview"
                     className="w-full h-full object-cover"
                   />
@@ -301,7 +298,11 @@ export const CommunityPage: React.FC = () => {
                   whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
                   className="px-5 py-2.5 text-xs font-medium bg-[#B38B40] text-[#141312] rounded-xl hover:bg-[#C69D4E] disabled:opacity-50 transition-colors whitespace-nowrap"
                 >
-                  {publishing ? 'Publishing...' : 'Publish to Feed'}
+                  {publishing
+                    ? uploadedImage
+                      ? 'Uploading optimised image...'
+                      : 'Publishing...'
+                    : 'Publish to Feed'}
                 </motion.button>
               </div>
             </motion.form>
@@ -437,7 +438,19 @@ export const CommunityPage: React.FC = () => {
                         </div>
 
                         {post.imageKey && (
-                          <div className="aspect-[16/10] bg-[#EFEAE0] border-y border-[#ECE6DA] overflow-hidden group">
+                          <div
+                            className="aspect-[16/10] bg-[#EFEAE0] border-y border-[#ECE6DA] overflow-hidden group cursor-pointer"
+                            onClick={() => {
+                              const src = resolveArtworkImageUrl(post.imageKey);
+                              if (src) {
+                                setLightbox({
+                                  postId: post.id,
+                                  src,
+                                  alt: post.title || 'Studio photograph',
+                                });
+                              }
+                            }}
+                          >
                             <ArtworkImage
                               imageKey={post.imageKey}
                               alt={post.title || 'Studio photograph'}
@@ -722,14 +735,52 @@ export const CommunityPage: React.FC = () => {
         </div>
       </div>
 
+      {lightbox && (
+        <AnimatePresence>
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.2 }}
+            onClick={() => setLightbox(null)}
+            className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-sm flex items-center justify-center"
+          >
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              transition={{ duration: 0.2 }}
+              onClick={(e) => e.stopPropagation()}
+              className="relative max-w-[72vw] max-h-[72vh] flex flex-col items-center"
+            >
+              <button
+                type="button"
+                onClick={() => setLightbox(null)}
+                className="absolute -top-12 right-0 w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 transition-colors"
+                aria-label="Close image"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <img
+                src={lightbox.src}
+                alt={lightbox.alt}
+                className="max-w-full max-h-[60vh] object-contain rounded-xl border border-white/10 shadow-2xl"
+                draggable={false}
+              />
+              <p className="mt-4 text-sm text-white/80">{lightbox.alt}</p>
+            </motion.div>
+          </motion.div>
+        </AnimatePresence>
+      )}
+
       {cropFile && (
         <ImageCropDialog
           file={cropFile}
           title="Frame your studio image"
           defaultFormatId="original"
           onCancel={() => setCropFile(null)}
-          onUseOriginal={handleCropUseOriginal}
-          onApply={handleCropApplied}
+          onUseOriginal={handleImageOptimized}
+          onApply={handleImageOptimized}
         />
       )}
     </div>

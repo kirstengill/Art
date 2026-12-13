@@ -1,20 +1,10 @@
 import React, { useState } from 'react';
 import { Frame } from 'lucide-react';
 import heroGildedHorizon from '../assets/images/hero_gilded_horizon_1792993235968.webp';
-import artMarbleForm from '../assets/images/art_marble_form_1792993238374.webp';
-import artNocturneStudy from '../assets/images/art_nocturne_study_1792993239582.webp';
-import artTerracottaStudy from '../assets/images/art_terracotta_study_1792993240609.webp';
-import artLapisRefraction from '../assets/images/art_lapis_refraction_1792993241626.webp';
-import atelierEditorialCover from '../assets/images/atelier_editorial_cover_1792993242654.webp';
 import { ARTWORK_IMAGE_BUCKET } from '../lib/supabase';
 
 const STUDIO_IMAGE_MAP: Record<string, string> = {
   hero_gilded_horizon: heroGildedHorizon,
-  art_marble_form: artMarbleForm,
-  art_nocturne_study: artNocturneStudy,
-  art_terracotta_study: artTerracottaStudy,
-  art_lapis_refraction: artLapisRefraction,
-  atelier_editorial_cover: atelierEditorialCover,
 };
 
 export function resolveArtworkImageUrl(imageKey?: string | null): string | null {

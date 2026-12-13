@@ -4,7 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { ArrowLeft, Eye, Upload, X } from 'lucide-react';
 import { useArtVerse } from '../context/ArtVerseContext';
 import { ArtworkImage } from '../data/artworkImages';
-import { ImageCropDialog, readFileAsDataUrl } from '../components/ui/ImageCropDialog';
+import { ImageCropDialog } from '../components/ui/ImageCropDialog';
+import { formatImageSize, type OptimizedImage } from '../services/imageOptimization';
 import { ARTWORK_CATEGORIES, type ArtworkCategory } from '../types/artverse';
 import {
   formatCategoryLabel,
@@ -47,6 +48,8 @@ export const AddArtworkPage: React.FC = () => {
   const [price, setPrice] = useState<string>('');
   const [currency, setCurrency] = useState<string>('USD');
   const [imageKey, setImageKey] = useState<string>('');
+  const [selectedImage, setSelectedImage] = useState<OptimizedImage | null>(null);
+  const [selectedImageUrl, setSelectedImageUrl] = useState<string | null>(null);
   const [cropFile, setCropFile] = useState<File | null>(null);
   const [provenance, setProvenance] = useState<string>(
     'Direct from the artist studio; signed Certificate of Authenticity included.'
@@ -59,6 +62,11 @@ export const AddArtworkPage: React.FC = () => {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!selectedImageUrl) return;
+    return () => URL.revokeObjectURL(selectedImageUrl);
+  }, [selectedImageUrl]);
 
   useEffect(() => {
     if (existingArtwork) {
@@ -92,30 +100,16 @@ export const AddArtworkPage: React.FC = () => {
       }));
       return;
     }
-    if (file.size > 4.5 * 1024 * 1024) {
-      setErrors((prev) => ({
-        ...prev,
-        imageKey: 'Image file must be under 4.5 MB.',
-      }));
-      return;
-    }
     // Open the built-in crop editor; the image is only adopted once framed.
     setCropFile(file);
     setErrors((prev) => ({ ...prev, imageKey: undefined }));
   };
 
-  const handleCropApplied = ({ dataUrl }: { dataUrl: string }) => {
-    setImageKey(dataUrl);
+  const handleImageOptimized = ({ image }: { image: OptimizedImage }) => {
+    setSelectedImage(image);
+    setSelectedImageUrl(URL.createObjectURL(image.file));
     setCropFile(null);
     setErrors((prev) => ({ ...prev, imageKey: undefined }));
-  };
-
-  const handleCropUseOriginal = (file: File) => {
-    void readFileAsDataUrl(file).then((dataUrl) => {
-      setImageKey(dataUrl);
-      setCropFile(null);
-      setErrors((prev) => ({ ...prev, imageKey: undefined }));
-    });
   };
 
   const validate = (): boolean => {
@@ -139,7 +133,7 @@ export const AddArtworkPage: React.FC = () => {
     if (!Number.isFinite(parsedPrice) || parsedPrice < 50) {
       next.price = 'Enter a valid listing price of at least 50.';
     }
-    if (!imageKey) {
+    if (!imageKey && !selectedImage) {
       next.imageKey = 'Select or upload an artwork photograph.';
     }
 
@@ -172,10 +166,10 @@ export const AddArtworkPage: React.FC = () => {
         currency,
         availability: existingArtwork?.availability || 'available',
         saleMode: 'buy_now',
-        imageKey,
+        imageKey: selectedImage ? '' : imageKey,
         provenance,
         editionInfo,
-      });
+      }, selectedImage ?? undefined);
       navigate(`/artwork/${saved.id}`);
     } catch (err) {
       setSubmitError(
@@ -263,9 +257,11 @@ export const AddArtworkPage: React.FC = () => {
                   />
                 </label>
               </div>
-              {imageKey && (
+              {(imageKey || selectedImage) && (
                 <p className="text-xs text-[#6B655E]">
-                  Artwork photograph selected.
+                  {selectedImage
+                    ? `Optimised ${formatImageSize(selectedImage.originalBytes)} to ${formatImageSize(selectedImage.optimizedBytes)} (${selectedImage.savingsPercent.toFixed(1)}% saved).`
+                    : 'Artwork photograph selected.'}
                 </p>
               )}
               {errors.imageKey && (
@@ -488,7 +484,9 @@ export const AddArtworkPage: React.FC = () => {
                 className="px-6 py-2.5 text-xs font-medium bg-[#B38B40] text-[#141312] rounded-xl hover:bg-[#C69D4E] disabled:opacity-50 transition-colors whitespace-nowrap"
               >
                 {saving
-                  ? 'Saving Listing...'
+                    ? selectedImage
+                      ? 'Uploading optimised image...'
+                      : 'Saving Listing...'
                   : existingArtwork
                   ? 'Save Listing Updates'
                   : 'Publish Artwork to Gallery'}
@@ -515,7 +513,7 @@ export const AddArtworkPage: React.FC = () => {
                     className="w-full h-full"
                   >
                     <ArtworkImage
-                      imageKey={imageKey}
+                      imageKey={selectedImageUrl || imageKey}
                       alt={title || 'Untitled Artwork Preview'}
                     />
                   </motion.div>
@@ -583,7 +581,7 @@ export const AddArtworkPage: React.FC = () => {
               </div>
               <div className="p-5 sm:p-6 grid grid-cols-1 sm:grid-cols-2 gap-6 items-start flex-1 min-h-0 overflow-y-auto overscroll-contain artverse-scroll">
                 <div className="aspect-[4/5] rounded-xl overflow-hidden border border-[#E6DFD3]">
-                  <ArtworkImage imageKey={imageKey} alt={title} />
+                  <ArtworkImage imageKey={selectedImageUrl || imageKey} alt={title} />
                 </div>
                 <div className="space-y-4">
                   <div>
@@ -640,8 +638,8 @@ export const AddArtworkPage: React.FC = () => {
           title="Frame your artwork"
           defaultFormatId="original"
           onCancel={() => setCropFile(null)}
-          onUseOriginal={handleCropUseOriginal}
-          onApply={handleCropApplied}
+          onUseOriginal={handleImageOptimized}
+          onApply={handleImageOptimized}
         />
       )}
     </div>

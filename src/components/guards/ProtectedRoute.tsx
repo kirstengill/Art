@@ -23,7 +23,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       <div className="flex min-h-[50vh] items-center justify-center">
         <p role="status" className="flex items-center gap-3 text-sm text-[#6B655E]">
           <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#B38B40] border-t-transparent" />
-          Verifying your Supabase account…
+          Verifying your Louvre Singa account…
         </p>
       </div>
     );

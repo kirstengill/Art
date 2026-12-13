@@ -252,6 +252,29 @@
   height: 14px;
 }
 
+@keyframes button-glow-cycle {
+  0%, 100% {
+    box-shadow: 0 0 24px rgba(211, 181, 120, 0.55), 0 0 48px rgba(179, 139, 64, 0.4);
+  }
+  25% {
+    box-shadow: 0 0 28px rgba(71, 232, 255, 0.6), 0 0 56px rgba(132, 101, 255, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 32px rgba(255, 107, 107, 0.6), 0 0 60px rgba(192, 132, 252, 0.45);
+  }
+  75% {
+    box-shadow: 0 0 28px rgba(134, 239, 172, 0.6), 0 0 56px rgba(71, 232, 255, 0.45);
+  }
+}
+
+@keyframes button-heartbeat {
+  0%, 100% { transform: scale(1); }
+  14% { transform: scale(1.04); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.04); }
+  50% { transform: scale(1); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

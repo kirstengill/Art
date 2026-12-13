@@ -13,13 +13,17 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test src/db/profileSync.test.ts src/db/repository.test.ts src/services/artworkPublishing.test.ts src/utils/purchaseRequests.test.ts src/utils/onlineClassVideo.test.ts"
+    "test": "node --import tsx --test src/db/profileSync.test.ts src/db/repository.test.ts src/services/artworkPublishing.test.ts src/services/imageOptimizationPolicy.test.ts src/utils/purchaseRequests.test.ts src/utils/onlineClassVideo.test.ts"
   },
   "dependencies": {
+    "@livekit/components-react": "^2.9.26",
     "@supabase/supabase-js": "^2.118.0",
     "@tailwindcss/vite": "^4.3.3",
+    "browser-image-compression": "^2.0.2",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.20.2",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "react": "^19.0.1",

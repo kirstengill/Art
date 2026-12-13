@@ -6,7 +6,8 @@ import { useArtVerse } from '../context/ArtVerseContext';
 import { artverseApi } from '../services/artverseApi';
 import type { ArtistCV } from '../types/artverse';
 import { ArtworkImage, ProfileAvatar } from '../data/artworkImages';
-import { ImageCropDialog, readFileAsDataUrl } from '../components/ui/ImageCropDialog';
+import { ImageCropDialog } from '../components/ui/ImageCropDialog';
+import { formatImageSize, type OptimizedImage } from '../services/imageOptimization';
 import { MyClassesSection } from '../components/classes/MyClassesSection';
 import {
   formatAvailabilityLabel,
@@ -48,6 +49,7 @@ export const DashboardPage: React.FC = () => {
   const [notificationActionError, setNotificationActionError] = useState<string | null>(null);
   const [profilePhotoUploading, setProfilePhotoUploading] = useState(false);
   const [profilePhotoError, setProfilePhotoError] = useState<string | null>(null);
+  const [profilePhotoNotice, setProfilePhotoNotice] = useState<string | null>(null);
   const [profilePhotoCropFile, setProfilePhotoCropFile] = useState<File | null>(null);
   const [artistCv, setArtistCv] = useState<ArtistCV | null>(null);
   const [cvDraft, setCvDraft] = useState<Partial<ArtistCV>>({
@@ -183,6 +185,7 @@ export const DashboardPage: React.FC = () => {
           : 'Your Artist CV draft has been saved.'
       );
     } catch (error) {
+      setProfilePhotoNotice(null);
       setCvNotice(error instanceof Error ? error.message : 'Unable to save your CV.');
     } finally {
       if (submit) setCvSubmitting(false); else setCvSaving(false);
@@ -220,25 +223,25 @@ export const DashboardPage: React.FC = () => {
     event.currentTarget.value = '';
     setProfilePhotoError(null);
     if (!file) return;
+    setProfilePhotoNotice(null);
 
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       setProfilePhotoError('Choose a JPEG, PNG, or WebP image.');
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setProfilePhotoError('Profile photos must be 5 MB or smaller.');
-      return;
-    }
-
     // Open the built-in crop editor; upload continues once the photo is framed.
     setProfilePhotoCropFile(file);
   };
 
-  const uploadProfilePhoto = async (dataUrl: string) => {
+  const uploadProfilePhoto = async (image: OptimizedImage) => {
     setProfilePhotoUploading(true);
     setProfilePhotoError(null);
+    setProfilePhotoNotice(null);
     try {
-      await updateProfileAvatar(dataUrl);
+      await updateProfileAvatar(image);
+      setProfilePhotoNotice(
+        `Optimised ${formatImageSize(image.originalBytes)} to ${formatImageSize(image.optimizedBytes)}.`
+      );
     } catch (error) {
       setProfilePhotoError(
         error instanceof Error ? error.message : 'Unable to upload profile photo.'
@@ -383,7 +386,7 @@ export const DashboardPage: React.FC = () => {
                   aria-label="Upload profile photo"
                 />
                 {profilePhotoUploading
-                  ? 'Uploading photo...'
+                  ? 'Uploading optimised photo...'
                   : currentUser.avatarUrl
                     ? 'Change profile photo'
                     : 'Upload profile photo'}
@@ -428,6 +431,11 @@ export const DashboardPage: React.FC = () => {
             {profilePhotoError && (
               <p className="w-full text-xs text-red-700" role="alert">
                 {profilePhotoError}
+              </p>
+            )}
+            {profilePhotoNotice && (
+              <p className="w-full text-xs text-emerald-700" role="status">
+                {profilePhotoNotice}
               </p>
             )}
           </div>
@@ -1097,13 +1105,13 @@ export const DashboardPage: React.FC = () => {
             { id: 'original', label: 'Original', ratio: null },
           ]}
           onCancel={() => setProfilePhotoCropFile(null)}
-          onUseOriginal={(file) => {
+          onUseOriginal={({ image }) => {
             setProfilePhotoCropFile(null);
-            void readFileAsDataUrl(file).then((dataUrl) => void uploadProfilePhoto(dataUrl));
+            void uploadProfilePhoto(image);
           }}
-          onApply={(result) => {
+          onApply={({ image }) => {
             setProfilePhotoCropFile(null);
-            void uploadProfilePhoto(result.dataUrl);
+            void uploadProfilePhoto(image);
           }}
         />
       )}

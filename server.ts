@@ -69,6 +69,7 @@ import {
   PurchaseRequestValidationError,
   PurchaseWorkflowError,
 } from './src/utils/purchaseRequests.ts';
+import liveStreamRouter from './src/server/liveStreamRoutes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -117,6 +118,9 @@ function createApp() {
   //     next();
   //   });
   // }
+
+  // LiveKit live streaming routes (class lifecycle, tokens, chat, reactions, presence, admin).
+  app.use('/api', liveStreamRouter);
 
   app.get('/api/__health', async (_req, res) => {
     res.status(200).json({ status: 'ok', service: 'louvre-singa-api' });

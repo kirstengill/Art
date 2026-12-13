@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   AnimatePresence,
@@ -12,6 +12,17 @@ import { useArtVerse } from '../../context/ArtVerseContext';
 import { formatRoleLabel } from '../../utils/formatters';
 import { dashboardPathForRole } from '../../utils/roleRoutes';
 import louvreSingaLogo from '../../images/Louvre Singa Art Gallery Logo.png';
+import {
+  DRAWER_EASE,
+  drawerBackdropVariants,
+  drawerDividerVariants,
+  drawerFooterVariants,
+  drawerGoldEdgeVariants,
+  drawerHeaderVariants,
+  drawerItemVariants,
+  drawerListVariants,
+  drawerPanelVariants,
+} from './drawerMotion';
 
 const PUBLIC_LINKS = [
   { to: '/', label: 'Home' },
@@ -19,6 +30,7 @@ const PUBLIC_LINKS = [
   { to: '/exhibitions', label: 'Exhibitions' },
   { to: '/about', label: 'About' },
   { to: '/online-classes', label: 'Online Classes' },
+  { to: '/live-streams', label: 'Live Classes' },
   { to: '/artists', label: 'Artists' },
   { to: '/community', label: 'Community' },
 ];
@@ -28,6 +40,19 @@ export const Navbar: React.FC = () => {
   const shouldReduceMotion = useReducedMotion();
   const { currentUser, logout } = useArtVerse();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
 
   const { scrollYProgress } = useScroll();
   const smoothProgress = useSpring(scrollYProgress, {
@@ -52,6 +77,7 @@ export const Navbar: React.FC = () => {
   const brandDestination = currentUser ? dashboardPathForRole(currentUser.role) : '/';
 
   return (
+    <>
     <header 
       className="sticky top-0 z-50 border-b border-white/10"
       style={{
@@ -226,7 +252,18 @@ export const Navbar: React.FC = () => {
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             className="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg text-[#FAF8F3] hover:bg-white/10 transition-colors focus-visible:outline-2 focus-visible:outline-[#C59B47]"
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={mobileOpen ? 'close' : 'open'}
+                initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, rotate: -90, scale: 0.8 }}
+                animate={{ opacity: 1, rotate: 0, scale: 1 }}
+                exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, rotate: 90, scale: 0.8 }}
+                transition={{ duration: shouldReduceMotion ? 0 : 0.16, ease: DRAWER_EASE }}
+                className="inline-flex"
+              >
+                {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              </motion.span>
+            </AnimatePresence>
           </button>
         </div>
       </div>
@@ -239,116 +276,270 @@ export const Navbar: React.FC = () => {
           className="h-[2px] bg-gradient-to-r from-[#8E6C2E] via-[#D4AE62] to-[#B38B40] origin-left"
         />
       )}
+    </header>
 
-      {/* Mobile Menu */}
+      {/* Mobile Slide-In Drawer */}
       <AnimatePresence>
         {mobileOpen && (
           <motion.div
-            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
-            className="lg:hidden overflow-hidden"
-            style={{
-              background: 'rgba(20, 19, 18, 0.98)',
-              backdropFilter: 'blur(16px)',
-            }}
+            key="navbar-mobile-drawer"
+            initial={shouldReduceMotion ? false : 'hidden'}
+            animate="visible"
+            exit={shouldReduceMotion ? undefined : 'exit'}
+            className="fixed inset-0 z-[60] lg:hidden"
           >
-            <nav className="px-4 py-4 space-y-2">
-              {navLinks.map((item) => {
-                const collectorOnly = item.to === '/gallery' || item.to === '/artists';
-                if (collectorOnly && (!currentUser || currentUser.role !== 'collector')) return null;
-                return (
-                  <Link
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => setMobileOpen(false)}
-                    className={`block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      isActive(item.to)
-                        ? 'bg-white/10 text-[#FAF8F3]'
-                        : 'text-[#C8C1B6] hover:bg-white/5 hover:text-[#FAF8F3]'
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
-              {currentUser ? (
-                <>
-                  {currentUser.role === 'collector' && (
-                    <Link
-                      to="/collection"
-                      onClick={() => setMobileOpen(false)}
-                      className={`block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                        isActive('/collection')
-                          ? 'bg-white/10 text-[#FAF8F3]'
-                          : 'text-[#C8C1B6] hover:bg-white/5 hover:text-[#FAF8F3]'
-                      }`}
-                    >
-                      My Collection
-                    </Link>
+            <motion.div
+              aria-hidden="true"
+              variants={shouldReduceMotion ? undefined : drawerBackdropVariants}
+              onClick={() => setMobileOpen(false)}
+              className="absolute inset-0 bg-black/70 backdrop-blur-md"
+            />
+            <motion.aside
+              aria-label="Mobile navigation drawer"
+              variants={shouldReduceMotion ? undefined : drawerPanelVariants}
+              className="absolute inset-y-0 right-0 flex w-full max-w-[22rem] flex-col overflow-hidden shadow-[0_0_80px_rgba(0,0,0,0.75)]"
+                style={{
+                background: 'rgba(22, 20, 18, 0.98)',
+                backdropFilter: 'blur(24px) saturate(180%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(180%)',
+              }}
+            >
+              {/* Luminous vertical gold edge */}
+              <motion.span
+                aria-hidden="true"
+                variants={shouldReduceMotion ? undefined : drawerGoldEdgeVariants}
+                className="pointer-events-none absolute inset-y-0 left-0 w-[1.5px] origin-top bg-[#B38B40]"
+                style={{ boxShadow: '0 0 18px rgba(212, 174, 98, 0.45)' }}
+              />
+
+              <motion.div
+                variants={shouldReduceMotion ? undefined : drawerHeaderVariants}
+                className="relative flex items-center justify-between px-6 py-5"
+              >
+                <div className="min-w-0">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.28em] text-[#D4AE62]">
+                    Louvre Singa
+                  </p>
+                  {currentUser ? (
+                    <p className="mt-1 truncate text-xs text-[#C8C1B6]">
+                      {currentUser.fullName} · {formatRoleLabel(currentUser.role)}
+                    </p>
+                  ) : (
+                    <p className="mt-1 text-xs text-[#C8C1B6]">Curated Fine Art Salon</p>
                   )}
-                  <Link
-                    to={dashboardPathForRole(currentUser.role)}
-                    onClick={() => setMobileOpen(false)}
-                    className={`block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                      isActive('/dashboard')
-                        ? 'bg-white/10 text-[#FAF8F3]'
-                        : 'text-[#C8C1B6] hover:bg-white/5 hover:text-[#FAF8F3]'
-                    }`}
-                  >
-                  {currentUser.role === 'artist'
-                    ? 'My Studio'
-                    : currentUser.role === 'admin'
-                      ? 'Admin Dashboard'
-                      : 'Dashboard'}
-                  </Link>
-                  {currentUser.role !== 'artist' && (
-                    <Link
-                      to="/donations"
-                      onClick={() => setMobileOpen(false)}
-                      className={`block px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                        isActive('/donations')
-                          ? 'bg-white/10 text-[#FAF8F3]'
-                          : 'text-[#C8C1B6] hover:bg-white/5 hover:text-[#FAF8F3]'
-                      }`}
+                </div>
+                <motion.button
+                  type="button"
+                  whileHover={shouldReduceMotion ? undefined : { rotate: 90, scale: 1.05 }}
+                  whileTap={shouldReduceMotion ? undefined : { scale: 0.92 }}
+                  transition={{ duration: 0.2, ease: DRAWER_EASE }}
+                  onClick={() => setMobileOpen(false)}
+                  aria-label="Close navigation menu"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#FAF8F3] transition-colors hover:border-[#D4AE62]/60 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#C59B47]"
+                >
+                  <X className="w-4 h-4" />
+                </motion.button>
+                <motion.span
+                  aria-hidden="true"
+                  variants={shouldReduceMotion ? undefined : drawerDividerVariants}
+                  className="pointer-events-none absolute inset-x-6 bottom-0 h-px origin-left bg-[#D4AE62]/60"
+                />
+              </motion.div>
+
+              <motion.nav
+                aria-label="Mobile navigation"
+                variants={shouldReduceMotion ? undefined : drawerListVariants}
+                className="flex-1 overflow-y-auto px-5 py-5 space-y-1.5"
+              >
+                {navLinks
+                  .filter((item) => {
+                    const collectorOnly = item.to === '/gallery' || item.to === '/artists';
+                    return !(collectorOnly && (!currentUser || currentUser.role !== 'collector'));
+                  })
+                  .map((item, idx) => {
+                    const active = isActive(item.to);
+                    return (
+                      <motion.div
+                        key={item.to}
+                        variants={shouldReduceMotion ? undefined : drawerItemVariants}
+                        whileHover={shouldReduceMotion ? undefined : { x: 6 }}
+                        whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                      >
+                        <Link
+                          to={item.to}
+                          onClick={() => setMobileOpen(false)}
+                          className={`group relative flex items-center justify-between overflow-hidden px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
+                            active
+                               ? 'bg-[#B38B40]/20 text-[#FAF8F3] border border-[#B38B40]/45 shadow-[0_6px_24px_rgba(179,139,64,0.12)]'
+                              : 'text-[#C8C1B6] hover:bg-white/[0.06] hover:text-[#FAF8F3]'
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          {active ? (
+                            <span
+                              className="h-2 w-2 rounded-full bg-[#D4AE62]"
+                              style={{ boxShadow: '0 0 10px rgba(212, 174, 98, 0.85)' }}
+                            />
+                          ) : (
+                            <ArrowUpRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 transition-all duration-200 group-hover:opacity-75 group-hover:translate-x-0 text-[#D4AE62]" />
+                          )}
+                        </Link>
+                      </motion.div>
+                    );
+                  })}
+                {currentUser ? (
+                  <>
+                    <div className="my-3 h-px bg-white/10" />
+                    {currentUser.role === 'collector' && (
+                      <motion.div
+                        variants={shouldReduceMotion ? undefined : drawerItemVariants}
+                        whileHover={shouldReduceMotion ? undefined : { x: 6 }}
+                        whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                      >
+                        <Link
+                          to="/collection"
+                          onClick={() => setMobileOpen(false)}
+                          className={`group flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
+                            isActive('/collection')
+                              ? 'bg-[#B38B40]/20 text-[#FAF8F3] border border-[#B38B40]/45'
+                              : 'text-[#C8C1B6] hover:bg-white/[0.06] hover:text-[#FAF8F3]'
+                          }`}
+                        >
+                          <span>My Collection</span>
+                          {isActive('/collection') ? (
+                            <span
+                              className="h-2 w-2 rounded-full bg-[#D4AE62]"
+                              style={{ boxShadow: '0 0 10px rgba(212, 174, 98, 0.85)' }}
+                            />
+                          ) : (
+                            <ArrowUpRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 transition-all duration-200 group-hover:opacity-75 group-hover:translate-x-0 text-[#D4AE62]" />
+                          )}
+                        </Link>
+                      </motion.div>
+                    )}
+                    <motion.div
+                      variants={shouldReduceMotion ? undefined : drawerItemVariants}
+                      whileHover={shouldReduceMotion ? undefined : { x: 6 }}
+                      whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
                     >
-                      Donate
-                    </Link>
-                  )}
-                  <button
-                    onClick={handleLogout}
-                    className="w-full text-left px-4 py-2.5 rounded-lg text-sm font-medium text-[#C8C1B6] hover:bg-white/5 hover:text-[#FAF8F3] transition-colors"
-                  >
-                    Sign Out
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Link
-                    to="/login"
-                    onClick={() => setMobileOpen(false)}
-                    className="block px-4 py-2.5 rounded-lg text-sm font-medium text-[#C8C1B6] hover:bg-white/5 hover:text-[#FAF8F3] transition-colors"
-                  >
-                    Sign In
-                  </Link>
-                  <Link
-                    to="/signup"
-                    onClick={() => setMobileOpen(false)}
-                    className="block px-4 py-2.5 rounded-lg text-sm font-medium text-center"
-                    style={{
-                      background: 'linear-gradient(135deg, #B38B40 0%, #9E7B3B 100%)',
-                      color: '#141312',
-                    }}
-                  >
-                    Sign Up
-                  </Link>
-                </>
-              )}
-            </nav>
+                      <Link
+                        to={dashboardPathForRole(currentUser.role)}
+                        onClick={() => setMobileOpen(false)}
+                        className={`group flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
+                          isActive('/dashboard')
+                               ? 'bg-[#B38B40]/20 text-[#FAF8F3] border border-[#B38B40]/45'
+                               : 'text-[#C8C1B6] hover:bg-white/[0.06] hover:text-[#FAF8F3]'
+                        }`}
+                      >
+                        <span>
+                          {currentUser.role === 'artist'
+                            ? 'My Studio'
+                            : currentUser.role === 'admin'
+                              ? 'Admin Dashboard'
+                              : 'Dashboard'}
+                        </span>
+                        {isActive('/dashboard') ? (
+                          <span
+                            className="h-2 w-2 rounded-full bg-[#D4AE62]"
+                            style={{ boxShadow: '0 0 10px rgba(212, 174, 98, 0.85)' }}
+                          />
+                        ) : (
+                          <ArrowUpRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 transition-all duration-200 group-hover:opacity-75 group-hover:translate-x-0 text-[#D4AE62]" />
+                        )}
+                      </Link>
+                    </motion.div>
+                    {currentUser.role !== 'artist' && (
+                      <motion.div
+                        variants={shouldReduceMotion ? undefined : drawerItemVariants}
+                        whileHover={shouldReduceMotion ? undefined : { x: 6 }}
+                        whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                      >
+                        <Link
+                          to="/donations"
+                          onClick={() => setMobileOpen(false)}
+                          className={`group flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
+                            isActive('/donations')
+                              ? 'bg-[#B38B40]/20 text-[#FAF8F3] border border-[#B38B40]/45'
+                              : 'text-[#C8C1B6] hover:bg-white/[0.06] hover:text-[#FAF8F3]'
+                          }`}
+                        >
+                          <span>Donate</span>
+                          {isActive('/donations') ? (
+                            <span
+                              className="h-2 w-2 rounded-full bg-[#D4AE62]"
+                              style={{ boxShadow: '0 0 10px rgba(212, 174, 98, 0.85)' }}
+                            />
+                          ) : (
+                            <ArrowUpRight className="w-3.5 h-3.5 opacity-0 -translate-x-1 transition-all duration-200 group-hover:opacity-75 group-hover:translate-x-0 text-[#D4AE62]" />
+                          )}
+                        </Link>
+                      </motion.div>
+                    )}
+                    <motion.div
+                      variants={shouldReduceMotion ? undefined : drawerItemVariants}
+                      whileHover={shouldReduceMotion ? undefined : { x: 6 }}
+                      whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                      className="pt-2"
+                    >
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="flex w-full items-center gap-2.5 text-left px-4 py-3 rounded-xl text-sm font-medium text-[#C8C1B6] hover:bg-white/[0.06] hover:text-[#FAF8F3] transition-colors"
+                      >
+                        <LogOut className="w-4 h-4 text-[#D4AE62]" />
+                        <span>Sign Out</span>
+                      </button>
+                    </motion.div>
+                  </>
+                ) : (
+                  <div className="pt-3 mt-3 border-t border-white/10 space-y-2.5">
+                    <motion.div
+                      variants={shouldReduceMotion ? undefined : drawerItemVariants}
+                      whileHover={shouldReduceMotion ? undefined : { x: 6 }}
+                      whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                    >
+                      <Link
+                        to="/login"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex items-center justify-between px-4 py-3 rounded-xl text-sm font-medium text-[#C8C1B6] border border-white/10 hover:bg-white/[0.06] hover:text-[#FAF8F3] transition-colors"
+                      >
+                        <span>Sign In</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-[#D4AE62]/80" />
+                      </Link>
+                    </motion.div>
+                    <motion.div
+                      variants={shouldReduceMotion ? undefined : drawerItemVariants}
+                      whileHover={shouldReduceMotion ? undefined : { scale: 1.02 }}
+                      whileTap={shouldReduceMotion ? undefined : { scale: 0.97 }}
+                    >
+                      <Link
+                        to="/signup"
+                        onClick={() => setMobileOpen(false)}
+                        className="flex items-center justify-center gap-1.5 px-4 py-3.5 rounded-xl text-sm font-semibold text-center"
+                        style={{
+                          background: '#D4AE62',
+                          color: '#141312',
+                          boxShadow: '0 8px 24px rgba(179, 139, 64, 0.35)',
+                        }}
+                      >
+                        <span>Sign Up</span>
+                        <ArrowUpRight className="w-4 h-4" />
+                      </Link>
+                    </motion.div>
+                  </div>
+                )}
+              </motion.nav>
+
+              <motion.div
+                variants={shouldReduceMotion ? undefined : drawerFooterVariants}
+                className="border-t border-white/10 px-6 py-4 text-[10px] uppercase tracking-[0.22em] text-white/45"
+              >
+                Louvre Singa · Beyond the Ordinary
+              </motion.div>
+            </motion.aside>
           </motion.div>
         )}
       </AnimatePresence>
-    </header>
+    </>
   );
 };

@@ -35,6 +35,9 @@ const DonationPage = lazy(() => import('./pages/DonationPage').then((m) => ({ de
 const ExhibitionPage = lazy(() => import('./pages/ExhibitionPage').then((m) => ({ default: m.ExhibitionPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 const OnlineClassesPage = lazy(() => import('./pages/OnlineClassesPage').then((m) => ({ default: m.OnlineClassesPage })));
+const LiveStreamListPage = lazy(() => import('./pages/LiveStreamListPage').then((m) => ({ default: m.default })));
+const LiveStreamViewerPage = lazy(() => import('./pages/LiveStreamViewerPage').then((m) => ({ default: m.default })));
+const LiveStreamStudioPage = lazy(() => import('./pages/LiveStreamStudioPage').then((m) => ({ default: m.default })));
 
 const PageLoader: React.FC = () => (
   <div className="flex items-center justify-center min-h-screen">
@@ -138,6 +141,9 @@ const ScrollAndAnimateRoutes: React.FC = () => {
               <Route path="/admin" element={<ProtectedRoute allowedRoles={['admin']}><AdminPage /></ProtectedRoute>} />
               <Route path="/exhibitions" element={<ExhibitionPage />} />
               <Route path="/online-classes" element={<OnlineClassesPage />} />
+              <Route path="/live-streams" element={<LiveStreamListPage />} />
+              <Route path="/live-streams/new" element={<ProtectedRoute allowedRoles={['artist']}><LiveStreamStudioPage /></ProtectedRoute>} />
+              <Route path="/live-streams/:id" element={<LiveStreamViewerPage />} />
               <Route path="/donations" element={<ProtectedRoute><DonationPage /></ProtectedRoute>} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
