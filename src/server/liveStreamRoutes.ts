@@ -135,6 +135,7 @@ function statusForError(message: string): number {
   if (/not found/i.test(message)) return 404;
   if (message.startsWith('Forbidden')) return 403;
   if (message.includes('Too many')) return 429;
+  if (/^(LIVEKIT_|LiveKit|Unable to create LiveKit room)/i.test(message)) return 503;
   if (/must be|required|invalid|between/i.test(message)) return 400;
   return 500;
 }
@@ -317,19 +318,34 @@ router.post('/live-streams/:id/join', optionalAuth, async (req: AuthRequest, res
         throw new Error('LiveKit room is not configured for this live class.');
       }
       const { token, url } = await mintArtistToken(liveClass, context);
-      await liveStreamRepository.registerLiveStreamParticipant(db, liveClass.id, context.uid, 'artist');
+      await liveStreamRepository.registerLiveStreamParticipant(
+        getSupabaseServiceClient(),
+        liveClass.id,
+        context.uid,
+        'artist'
+      );
       const updated = await liveStreamRepository.getLiveStreamClassById(db, liveClass.id);
-      res.json({ class: updated, token, url, mode: 'artist' });
+      res.json({ class: updated, token, url, mode: 'artist', participantId: context.uid });
       return;
     }
     if (!liveClass.livekitRoom) {
       throw new Error('LiveKit room is not configured for this live class.');
     }
-    const identity = context?.uid ?? `guest-${crypto.randomUUID()}`;
-    const { token, url } = await mintViewerToken(liveClass, context);
-    await liveStreamRepository.registerLiveStreamParticipant(db, liveClass.id, identity, 'viewer');
+    const viewerToken = await mintViewerToken(liveClass, context);
+    await liveStreamRepository.registerLiveStreamParticipant(
+      getSupabaseServiceClient(),
+      liveClass.id,
+      viewerToken.identity,
+      'viewer'
+    );
     const updated = await liveStreamRepository.getLiveStreamClassById(db, liveClass.id);
-    res.json({ class: updated, token, url, mode: 'viewer' });
+    res.json({
+      class: updated,
+      token: viewerToken.token,
+      url: viewerToken.url,
+      mode: 'viewer',
+      participantId: viewerToken.identity,
+    });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Failed to join live class.';
     if (/not found/i.test(message)) {
@@ -352,8 +368,19 @@ router.post('/live-streams/:id/leave', optionalAuth, async (req: AuthRequest, re
       res.status(400).json({ error: 'participantId is required.' });
       return;
     }
+    const context = await loadProfileContext(req);
+    if (
+      (context && context.role !== 'admin' && participantId !== context.uid) ||
+      (!context && !participantId.startsWith('guest-'))
+    ) {
+      throw new Error('Forbidden: you can only leave your own live session.');
+    }
     const db = await dbFor(req);
-    await liveStreamRepository.unregisterLiveStreamParticipant(db, req.params.id, participantId);
+    await liveStreamRepository.unregisterLiveStreamParticipant(
+      getSupabaseServiceClient(),
+      req.params.id,
+      participantId
+    );
     const liveClass = await liveStreamRepository.getLiveStreamClassById(db, req.params.id);
     res.json({ class: liveClass });
   } catch (error: unknown) {
@@ -379,23 +406,20 @@ router.post('/live-streams/:id/end', requireAuth, async (req: AuthRequest, res) 
     if (!['live', 'ready', 'ending'].includes(liveClass.status)) {
       throw new Error('Live stream class must be live to end the broadcast.');
     }
-    if (liveClass.livekitRoom) {
-      try {
-        await liveKitTokenService.deleteLiveKitRoom(liveClass.livekitRoom);
-      } catch {
-        // Room cleanup is best-effort; the session is still closed in the database.
-      }
-    }
-    const classWithEnded = await liveStreamRepository.updateLiveStreamStatus(
+    await liveStreamRepository.updateLiveStreamStatus(
       db,
       liveClass.id,
       'completed',
       { ended_at: new Date().toISOString() }
     );
-    await db
+    const serviceDb = getSupabaseServiceClient();
+    const { error: participantError } = await serviceDb
       .from('live_session_participants')
       .update({ left_at: new Date().toISOString() })
       .eq('class_id', liveClass.id);
+    if (participantError) throw new Error(participantError.message);
+    await liveStreamRepository.recomputeLiveStreamViewerStats(serviceDb, liveClass.id);
+    const classWithEnded = await liveStreamRepository.getLiveStreamClassById(db, liveClass.id);
     res.json({ class: classWithEnded });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Failed to end live class.';
@@ -459,7 +483,10 @@ router.get('/live-streams/:id/viewers', optionalAuth, async (req: AuthRequest, r
     const db = await dbFor(req);
     const context = await loadProfileContext(req);
     const liveClass = await requireClassAccess(db, req.params.id, context);
-    const viewers = await liveStreamRepository.getLiveStreamViewers(db, liveClass.id);
+    const viewers = await liveStreamRepository.getLiveStreamViewers(
+      getSupabaseServiceClient(),
+      liveClass.id
+    );
     res.json({ viewers });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Failed to load viewers.';
@@ -700,13 +727,6 @@ router.post('/admin/live-streams/:id/terminate', requireAuth, requireAdmin, asyn
     if (!req.supabase) throw new Error('Supabase database access is not configured.');
     const db = await dbFor(req);
     const liveClass = await liveStreamRepository.getLiveStreamClassById(db, req.params.id);
-    if (liveClass.livekitRoom) {
-      try {
-        await liveKitTokenService.deleteLiveKitRoom(liveClass.livekitRoom);
-      } catch {
-        // Best-effort room cleanup.
-      }
-    }
     await db
       .from('live_session_participants')
       .update({ left_at: new Date().toISOString() })

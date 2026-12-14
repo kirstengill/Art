@@ -56,6 +56,7 @@ export interface LiveStreamJoinResult {
   token: string;
   url: string;
   mode: 'viewer' | 'artist';
+  participantId: string;
 }
 
 export interface LiveStreamTokenResult {

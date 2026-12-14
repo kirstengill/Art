@@ -107,6 +107,27 @@ function mapLiveStreamRow(row: LiveStreamRow): LiveStreamClass {
   };
 }
 
+async function getCreatorNames(
+  db: SupabaseDataClient,
+  classes: LiveStreamClass[]
+): Promise<Map<string, string>> {
+  const creatorIds = [...new Set(
+    classes.flatMap((liveClass) => liveClass.createdBy ? [liveClass.createdBy] : [])
+  )];
+  if (creatorIds.length === 0) return new Map();
+
+  const { data, error } = await db
+    .from('profiles')
+    .select('id, full_name')
+    .in('id', creatorIds);
+  if (error) throw new Error(error.message);
+  return new Map(
+    ((data ?? []) as Array<{ id: string; full_name: string | null }>)
+      .map((profile) => [profile.id, profile.full_name ?? ''])
+      .filter((entry): entry is [string, string] => entry[1].length > 0)
+  );
+}
+
 export async function createLiveStreamClass(
   db: SupabaseDataClient,
   userId: string,
@@ -154,7 +175,12 @@ export async function getLiveStreamClassById(
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!data) throw new Error('Live stream class not found.');
-  return mapLiveStreamRow(data as LiveStreamRow);
+  const liveClass = mapLiveStreamRow(data as LiveStreamRow);
+  const creatorNames = await getCreatorNames(db, [liveClass]);
+  return {
+    ...liveClass,
+    createdByName: creatorNames.get(liveClass.createdBy ?? '') ?? null,
+  };
 }
 
 export async function listPublicLiveStreamClasses(
@@ -165,9 +191,14 @@ export async function listPublicLiveStreamClasses(
     .select('*')
     .eq('is_public', true);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as LiveStreamRow[])
+  const classes = ((data ?? []) as LiveStreamRow[])
     .filter((row) => row.status !== 'draft')
     .map(mapLiveStreamRow);
+  const creatorNames = await getCreatorNames(db, classes);
+  return classes.map((liveClass) => ({
+    ...liveClass,
+    createdByName: creatorNames.get(liveClass.createdBy ?? '') ?? null,
+  }));
 }
 
 export async function listMyLiveStreamClasses(
@@ -179,7 +210,12 @@ export async function listMyLiveStreamClasses(
     .select('*')
     .eq('created_by', userId);
   if (error) throw new Error(error.message);
-  return ((data ?? []) as LiveStreamRow[]).map(mapLiveStreamRow);
+  const classes = ((data ?? []) as LiveStreamRow[]).map(mapLiveStreamRow);
+  const creatorNames = await getCreatorNames(db, classes);
+  return classes.map((liveClass) => ({
+    ...liveClass,
+    createdByName: creatorNames.get(liveClass.createdBy ?? '') ?? null,
+  }));
 }
 
 export async function listAllLiveStreamClasses(
@@ -212,19 +248,19 @@ export async function registerLiveStreamParticipant(
   participantId: string,
   role: 'artist' | 'viewer'
 ): Promise<void> {
-  const { data, error } = await db
+  const { error } = await db
     .from('live_session_participants')
-    .select('id')
-    .eq('class_id', classId)
-    .eq('participant_id', participantId)
-    .maybeSingle();
+    .upsert(
+      {
+        class_id: classId,
+        participant_id: participantId,
+        role,
+        joined_at: new Date().toISOString(),
+        left_at: null,
+      },
+      { onConflict: 'class_id,participant_id' }
+    );
   if (error) throw new Error(error.message);
-  if (!data) {
-    const { error: insertError } = await db
-      .from('live_session_participants')
-      .insert({ class_id: classId, participant_id: participantId, role });
-    if (insertError) throw new Error(insertError.message);
-  }
   await recomputeLiveStreamViewerStats(db, classId);
 }
 
@@ -233,11 +269,12 @@ export async function unregisterLiveStreamParticipant(
   classId: string,
   participantId: string
 ): Promise<void> {
-  await db
+  const { error } = await db
     .from('live_session_participants')
     .update({ left_at: new Date().toISOString() })
     .eq('class_id', classId)
     .eq('participant_id', participantId);
+  if (error) throw new Error(error.message);
   await recomputeLiveStreamViewerStats(db, classId);
 }
 
@@ -263,10 +300,12 @@ export async function recomputeLiveStreamViewerStats(
 ): Promise<void> {
   const { data, error } = await db
     .from('live_session_participants')
-    .select('participant_id, left_at');
+    .select('participant_id, role, left_at')
+    .eq('class_id', classId)
+    .is('left_at', null);
   if (error) throw new Error(error.message);
-  const rows = (data ?? []) as Array<{ participant_id: string; left_at: string | null }>;
-  const activeCount = rows.filter((row) => row.left_at === null).length;
+  const rows = (data ?? []) as Array<{ participant_id: string; role: string; left_at: string | null }>;
+  const activeCount = rows.filter((row) => row.role === 'viewer').length;
   const { data: current, error: currentError } = await db
     .from('live_stream_classes')
     .select('peak_viewer_count')

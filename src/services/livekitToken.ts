@@ -1,5 +1,7 @@
 import { AccessToken, LiveKitAPI, TrackSource } from 'livekit-server-sdk';
 
+const EMPTY_ROOM_TIMEOUT_SECONDS = 24 * 60 * 60;
+
 export interface LiveKitTokenRequest {
   identity: string;
   room: string;
@@ -26,10 +28,10 @@ export function getLiveKitApiConfig(): LiveKitApiConfig {
   const apiKey = process.env.LIVEKIT_API_KEY;
   const apiSecret = process.env.LIVEKIT_API_SECRET;
   if (!apiKey || !apiSecret) {
-    throw new Error('LiveKit API key and API secret are required to mint tokens.');
+    throw new Error('LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be configured on the server.');
   }
   if (!url) {
-    throw new Error('LiveKit URL is required to create rooms.');
+    throw new Error('LIVEKIT_URL must be configured on the server.');
   }
   return { url, apiKey, apiSecret };
 }
@@ -51,7 +53,7 @@ export function mintLiveKitToken(request: LiveKitTokenRequest): Promise<string> 
   const apiKey = process.env.LIVEKIT_API_KEY;
   const apiSecret = process.env.LIVEKIT_API_SECRET;
   if (!apiKey || !apiSecret) {
-    throw new Error('LiveKit API key and API secret are required to mint tokens.');
+    throw new Error('LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be configured on the server.');
   }
   const accessToken = new AccessToken(apiKey, apiSecret, {
     identity,
@@ -83,7 +85,7 @@ export async function createLiveKitRoom(name: string): Promise<void> {
   try {
     await api.room.createRoom({
       name,
-      emptyTimeout: 300,
+      emptyTimeout: EMPTY_ROOM_TIMEOUT_SECONDS,
       departureTimeout: 20,
     });
   } catch (error) {

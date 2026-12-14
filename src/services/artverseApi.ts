@@ -41,6 +41,7 @@ import type {
 import type {
   LiveStreamClass,
   LiveStreamInput,
+  LiveStreamJoinResult,
   LiveStreamMessageKind,
   LiveStreamReactionType,
 } from '../types/liveStreaming';
@@ -600,7 +601,7 @@ class ApiClient {
   joinLiveStream(
     id: string,
     role?: 'viewer' | 'artist'
-  ): Promise<{ join: { class: LiveStreamClass; token: string; url: string; mode: 'viewer' | 'artist' } }> {
+  ): Promise<LiveStreamJoinResult> {
     return this.request(`/api/live-streams/${encodeURIComponent(id)}/join`, {
       method: 'POST',
       body: { role },
