@@ -269,7 +269,7 @@ export default function LiveStreamStudioPage() {
 
   const respondToInteraction = async (
     request: LiveInteractionRequest,
-    decision: 'approve' | 'decline' | 'end'
+    decision: 'approve' | 'reject' | 'end'
   ) => {
     if (!selectedId) return;
     setInteractionBusyIds((previous) => [...previous, request.id]);
@@ -511,7 +511,7 @@ export default function LiveStreamStudioPage() {
                       {request.requesterName || 'Attendee'} · {request.mediaType} · {request.status}
                     </span>
                     <span className="flex gap-2">
-                      {request.status === 'requested' ? (
+                      {request.status === 'pending' ? (
                         <>
                           <button
                             disabled={interactionBusyIds.includes(request.id)}
@@ -522,10 +522,10 @@ export default function LiveStreamStudioPage() {
                           </button>
                           <button
                             disabled={interactionBusyIds.includes(request.id)}
-                            onClick={() => void respondToInteraction(request, 'decline')}
+                            onClick={() => void respondToInteraction(request, 'reject')}
                             className="rounded-lg border border-white/20 px-3 py-1 text-xs disabled:opacity-50"
                           >
-                            Decline
+                            Reject
                           </button>
                         </>
                       ) : request.status === 'approved' ? (

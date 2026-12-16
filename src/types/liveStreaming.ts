@@ -22,7 +22,12 @@ export type LiveStreamMessageKind = 'chat' | 'announcement' | 'system';
 
 export type LiveStreamParticipantRole = 'artist' | 'viewer';
 export type LiveInteractionMediaType = 'audio' | 'video';
-export type LiveInteractionRequestStatus = 'requested' | 'approved' | 'declined' | 'ended';
+export type LiveInteractionRequestStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled'
+  | 'completed';
 
 export interface LiveInteractionRequest {
   id: string;

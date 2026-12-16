@@ -7,6 +7,7 @@ import {
 } from '../middleware/auth.ts';
 import { getSupabaseServiceClient } from '../lib/supabase-server.ts';
 import * as liveKitTokenService from '../services/livekitToken.ts';
+import * as liveInteractionRepository from '../db/liveInteractionRepository.ts';
 import * as liveStreamRepository from '../db/liveStreamRepository.ts';
 import type {
   LiveStreamClass,
@@ -16,9 +17,10 @@ import type {
   LiveInteractionMediaType,
   LiveInteractionRequest,
 } from '../types/liveStreaming.ts';
-import { TrackSource } from 'livekit-server-sdk';
 
 const router = Router();
+const ACTIVE_LIVE_INTERACTION_STATUSES =
+  liveInteractionRepository.ACTIVE_LIVE_INTERACTION_STATUSES;
 
 type DbClient = ReturnType<typeof getSupabaseServiceClient>;
 
@@ -406,13 +408,20 @@ router.post('/live-streams/:id/leave', optionalAuth, async (req: AuthRequest, re
       participantId
     );
     const serviceDb = getSupabaseServiceClient();
-    const { error: requestError } = await serviceDb
+    const { error: cancelRequestError } = await serviceDb
       .from('live_interaction_requests')
-      .update({ status: 'ended', updated_at: new Date().toISOString() })
+      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
       .eq('class_id', req.params.id)
       .eq('requester_id', participantId)
-      .in('status', ['requested', 'approved']);
-    if (requestError) throw new Error(requestError.message);
+      .eq('status', 'pending');
+    if (cancelRequestError) throw new Error(cancelRequestError.message);
+    const { error: completeRequestError } = await serviceDb
+      .from('live_interaction_requests')
+      .update({ status: 'completed', updated_at: new Date().toISOString() })
+      .eq('class_id', req.params.id)
+      .eq('requester_id', participantId)
+      .eq('status', 'approved');
+    if (completeRequestError) throw new Error(completeRequestError.message);
     const liveClass = await liveStreamRepository.getLiveStreamClassById(db, req.params.id);
     res.json({ class: liveClass });
   } catch (error: unknown) {
@@ -558,30 +567,16 @@ router.post('/live-streams/:id/interaction-requests', requireAuth, async (req: A
     if (participantError) throw new Error(participantError.message);
     if (!participant) throw new Error('Forbidden: join the live class before requesting to speak.');
 
-    const { data: existing, error: existingError } = await db
-      .from('live_interaction_requests')
-      .select('*')
-      .eq('class_id', liveClass.id)
-      .eq('requester_id', context.uid)
-      .in('status', ['requested', 'approved'])
-      .maybeSingle();
-    if (existingError) throw new Error(existingError.message);
-    if (existing) {
-      res.json({ request: mapInteractionRequest(existing as Record<string, unknown>) });
-      return;
-    }
-    const { data, error } = await db
-      .from('live_interaction_requests')
-      .insert({
-        class_id: liveClass.id,
-        requester_id: context.uid,
-        requester_name: context.fullName,
-        media_type: mediaType,
-      })
-      .select('*')
-      .single();
-    if (error) throw new Error(error.message);
-    res.status(201).json({ request: mapInteractionRequest(data as Record<string, unknown>) });
+    const result = await liveInteractionRepository.createLiveInteractionRequest(db, {
+      classId: liveClass.id,
+      requesterId: context.uid,
+      requesterName: context.fullName,
+      mediaType,
+    });
+    res.status(result.created ? 201 : 200).json({
+      request: mapInteractionRequest(result.request),
+      created: result.created,
+    });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Failed to request a live interaction.';
     if (/not found/i.test(message)) {
@@ -631,15 +626,11 @@ router.get('/live-streams/:id/interaction-requests', requireAuth, async (req: Au
     const db = getSupabaseServiceClient();
     const liveClass = await requireClassAccess(db, req.params.id, context);
     await requireLiveStreamHost(liveClass, context);
-    const { data, error } = await db
-      .from('live_interaction_requests')
-      .select('*')
-      .eq('class_id', liveClass.id)
-      .in('status', ['requested', 'approved'])
-      .order('created_at', { ascending: true });
-    if (error) throw new Error(error.message);
     res.json({
-      requests: ((data ?? []) as Array<Record<string, unknown>>).map(mapInteractionRequest),
+      requests: (await liveInteractionRepository.listActiveLiveInteractionRequests(
+        db,
+        liveClass.id
+      )).map(mapInteractionRequest),
     });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : 'Failed to load interaction requests.';
@@ -685,10 +676,7 @@ router.post(
         canPublish: true,
         canSubscribe: true,
         canPublishData: false,
-        publishSources: [
-          ...(mediaType === 'video' ? [TrackSource.CAMERA] : []),
-          TrackSource.MICROPHONE,
-        ],
+        publishSources: liveKitTokenService.getLiveInteractionPublishSources(mediaType),
         ttlSeconds: 3600,
       });
       res.json({ token, url: getLiveKitUrl(), mediaType });
@@ -721,7 +709,7 @@ router.post(
         .select('*')
         .eq('id', req.params.requestId)
         .eq('class_id', liveClass.id)
-        .in('status', ['requested', 'approved'])
+        .in('status', ACTIVE_LIVE_INTERACTION_STATUSES)
         .maybeSingle();
       if (currentError) throw new Error(currentError.message);
       if (!current) throw new Error('Interaction request not found or already ended.');
@@ -739,17 +727,14 @@ router.post(
           String(interaction.requester_id)
         );
       }
-      const { data, error } = await db
-        .from('live_interaction_requests')
-        .update({ status: 'ended', updated_at: new Date().toISOString() })
-        .eq('id', req.params.requestId)
-        .eq('class_id', liveClass.id)
-        .in('status', ['requested', 'approved'])
-        .select('*')
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      if (!data) throw new Error('Interaction request not found or already ended.');
-      res.json({ request: mapInteractionRequest(data as Record<string, unknown>) });
+      const request = await liveInteractionRepository.transitionLiveInteractionRequest(db, {
+        requestId: req.params.requestId,
+        classId: liveClass.id,
+        fromStatus: interaction.status as 'pending' | 'approved',
+        toStatus: interaction.status === 'pending' ? 'cancelled' : 'completed',
+      });
+      if (!request) throw new Error('Interaction request not found or already ended.');
+      res.json({ request: mapInteractionRequest(request) });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to end live interaction.';
       if (/not found/i.test(message)) {
@@ -778,24 +763,22 @@ router.post(
       if (!['live', 'ending'].includes(liveClass.status)) {
         throw new Error('Forbidden: the live broadcast has ended.');
       }
-      if (req.params.decision !== 'approve' && req.params.decision !== 'decline') {
-        res.status(400).json({ error: 'Decision must be approve or decline.' });
+      if (
+        req.params.decision !== 'approve' &&
+        req.params.decision !== 'reject' &&
+        req.params.decision !== 'decline'
+      ) {
+        res.status(400).json({ error: 'Decision must be approve or reject.' });
         return;
       }
-      const { data, error } = await db
-        .from('live_interaction_requests')
-        .update({
-          status: req.params.decision === 'approve' ? 'approved' : 'declined',
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', req.params.requestId)
-        .eq('class_id', liveClass.id)
-        .eq('status', 'requested')
-        .select('*')
-        .maybeSingle();
-      if (error) throw new Error(error.message);
-      if (!data) throw new Error('Interaction request not found or already handled.');
-      res.json({ request: mapInteractionRequest(data as Record<string, unknown>) });
+      const request = await liveInteractionRepository.transitionLiveInteractionRequest(db, {
+        requestId: req.params.requestId,
+        classId: liveClass.id,
+        fromStatus: 'pending',
+        toStatus: req.params.decision === 'approve' ? 'approved' : 'rejected',
+      });
+      if (!request) throw new Error('Interaction request not found or already handled.');
+      res.json({ request: mapInteractionRequest(request) });
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : 'Failed to respond to interaction request.';
       if (/not found/i.test(message)) {

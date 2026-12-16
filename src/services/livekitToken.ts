@@ -1,4 +1,5 @@
 import { AccessToken, LiveKitAPI, TrackSource } from 'livekit-server-sdk';
+import type { LiveInteractionMediaType } from '../types/liveStreaming.ts';
 
 const EMPTY_ROOM_TIMEOUT_SECONDS = 24 * 60 * 60;
 
@@ -39,6 +40,12 @@ export function getLiveKitApiConfig(): LiveKitApiConfig {
 
 export function getLiveKitTokenTtlSeconds(): number {
   return 300;
+}
+
+export function getLiveInteractionPublishSources(mediaType: LiveInteractionMediaType): TrackSource[] {
+  return mediaType === 'video'
+    ? [TrackSource.CAMERA, TrackSource.MICROPHONE]
+    : [TrackSource.MICROPHONE];
 }
 
 export function mintLiveKitToken(request: LiveKitTokenRequest): Promise<string> {

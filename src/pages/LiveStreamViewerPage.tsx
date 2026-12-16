@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { AudioTrack, LiveKitRoom, useTracks, VideoTrack } from '@livekit/components-react';
+import {
+  AudioTrack,
+  LiveKitRoom,
+  useLocalParticipant,
+  useTracks,
+  VideoTrack,
+} from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import { useArtVerse } from '../context/ArtVerseContext';
 import LiveCameraFacingToggle from '../components/LiveCameraFacingToggle';
@@ -73,6 +79,38 @@ function ViewerStage({
   );
 }
 
+function InteractionConnectionWatcher({
+  mediaType,
+  onMediaReady,
+}: {
+  mediaType: LiveInteractionMediaType;
+  onMediaReady: (ready: boolean) => void;
+}) {
+  const {
+    cameraTrack,
+    isCameraEnabled,
+    isMicrophoneEnabled,
+    microphoneTrack,
+  } = useLocalParticipant();
+
+  useEffect(() => {
+    const audioReady = isMicrophoneEnabled && Boolean(microphoneTrack?.track);
+    const videoReady = mediaType !== 'video' || (
+      isCameraEnabled && Boolean(cameraTrack?.track)
+    );
+    onMediaReady(audioReady && videoReady);
+  }, [
+    cameraTrack,
+    isCameraEnabled,
+    isMicrophoneEnabled,
+    mediaType,
+    microphoneTrack,
+    onMediaReady,
+  ]);
+
+  return null;
+}
+
 export default function LiveStreamViewerPage() {
   const { id } = useParams<{ id: string }>();
   const { currentUser } = useArtVerse();
@@ -88,11 +126,15 @@ export default function LiveStreamViewerPage() {
   const [draft, setDraft] = useState('');
   const [interactionRequest, setInteractionRequest] = useState<LiveInteractionRequest | null>(null);
   const [interactionMediaType, setInteractionMediaType] = useState<LiveInteractionMediaType | null>(null);
+  const [interactionRoomConnected, setInteractionRoomConnected] = useState(false);
+  const [interactionMediaReady, setInteractionMediaReady] = useState(false);
+  const [isSubmittingInteraction, setIsSubmittingInteraction] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const stageRef = useRef<HTMLDivElement>(null);
   const joiningClass = useRef<string | null>(null);
   const viewerJoinRef = useRef<LiveStreamJoinResult | null>(null);
   const interactionTokenRequestRef = useRef<string | null>(null);
+  const interactionSubmissionInFlight = useRef(false);
 
   useEffect(() => {
     if (!id) return undefined;
@@ -104,6 +146,8 @@ export default function LiveStreamViewerPage() {
     setJoin(null);
     setInteractionRequest(null);
     setInteractionMediaType(null);
+    setInteractionRoomConnected(false);
+    setInteractionMediaReady(false);
     setError(null);
     setInteractionError(null);
     setInteractionNotice(null);
@@ -181,7 +225,7 @@ export default function LiveStreamViewerPage() {
         if (!active) return;
         const request = result.request;
         setInteractionRequest(request);
-        if (request?.status !== 'requested') setInteractionNotice(null);
+        if (request?.status !== 'pending') setInteractionNotice(null);
         if (
           request?.status === 'approved' &&
           interactionTokenRequestRef.current !== request.id &&
@@ -193,6 +237,8 @@ export default function LiveStreamViewerPage() {
             if (!active) return;
             interactionTokenRequestRef.current = request.id;
             setInteractionMediaType(tokenResult.mediaType);
+            setInteractionRoomConnected(false);
+            setInteractionMediaReady(false);
             setJoin({
               ...(viewerJoinRef.current ?? join),
               token: tokenResult.token,
@@ -210,9 +256,15 @@ export default function LiveStreamViewerPage() {
           } finally {
             loadingToken = false;
           }
-        } else if (request?.status === 'ended' || request?.status === 'declined') {
+        } else if (
+          request?.status === 'rejected' ||
+          request?.status === 'cancelled' ||
+          request?.status === 'completed'
+        ) {
           interactionTokenRequestRef.current = null;
           setInteractionMediaType(null);
+          setInteractionRoomConnected(false);
+          setInteractionMediaReady(false);
           setJoin(viewerJoinRef.current);
         }
       } catch (requestError) {
@@ -368,17 +420,23 @@ export default function LiveStreamViewerPage() {
   };
 
   const requestInteraction = async (mediaType: LiveInteractionMediaType) => {
+    if (interactionSubmissionInFlight.current) return;
     if (!currentUser) {
       setInteractionError('Sign in to request a live conversation with the artist.');
       return;
     }
+    interactionSubmissionInFlight.current = true;
+    setIsSubmittingInteraction(true);
+    setInteractionError(null);
+    setInteractionNotice(null);
     try {
       const result = await artverseApi.requestLiveInteraction(liveClass.id, mediaType);
       setInteractionRequest(result.request);
-      setInteractionError(null);
       setInteractionNotice(
-        result.request.status === 'requested'
+        result.request.status === 'pending' && result.created
           ? 'Request sent. The artist must approve before your camera or microphone turns on.'
+          : result.request.status === 'pending'
+            ? 'You already have a pending request. The artist must approve before your camera or microphone turns on.'
           : null
       );
     } catch (requestError) {
@@ -388,6 +446,9 @@ export default function LiveStreamViewerPage() {
           ? requestError.message
           : 'Unable to request a live conversation.'
       );
+    } finally {
+      interactionSubmissionInFlight.current = false;
+      setIsSubmittingInteraction(false);
     }
   };
 
@@ -398,6 +459,8 @@ export default function LiveStreamViewerPage() {
       setInteractionRequest(result.request);
       interactionTokenRequestRef.current = null;
       setInteractionMediaType(null);
+      setInteractionRoomConnected(false);
+      setInteractionMediaReady(false);
       setJoin(viewerJoinRef.current);
       setInteractionNotice(null);
       setInteractionError(null);
@@ -406,6 +469,13 @@ export default function LiveStreamViewerPage() {
         requestError instanceof Error ? requestError.message : 'Unable to end your interaction.'
       );
     }
+  };
+
+  const retryInteractionConnection = () => {
+    interactionTokenRequestRef.current = null;
+    setInteractionRoomConnected(false);
+    setInteractionMediaReady(false);
+    setInteractionError(null);
   };
 
   return (
@@ -436,8 +506,29 @@ export default function LiveStreamViewerPage() {
               connect={true}
               audio={interactionMediaType === 'audio' || interactionMediaType === 'video'}
               video={interactionMediaType === 'video'}
-              onError={(roomError) => setInteractionError(roomError.message)}
+              onConnected={() => {
+                if (interactionMediaType) setInteractionRoomConnected(true);
+              }}
+              onDisconnected={() => {
+                if (interactionMediaType) setInteractionRoomConnected(false);
+              }}
+              onError={(roomError) => {
+                if (interactionMediaType) setInteractionRoomConnected(false);
+                setInteractionError(roomError.message);
+              }}
+              onMediaDeviceFailure={(failure, kind) => {
+                if (interactionMediaType) setInteractionMediaReady(false);
+                setInteractionError(
+                  `Unable to access the ${kind ?? 'camera or microphone'}${failure ? ` (${failure})` : ''}.`
+                );
+              }}
             >
+              {interactionMediaType ? (
+                <InteractionConnectionWatcher
+                  mediaType={interactionMediaType}
+                  onMediaReady={setInteractionMediaReady}
+                />
+              ) : null}
               <ViewerStage
                 fullscreen={isFullscreen}
                 showCameraSwitch={interactionMediaType === 'video'}
@@ -467,7 +558,7 @@ export default function LiveStreamViewerPage() {
             <p className="mt-1 text-sm text-[#6B655E]">
               Ask the artist to bring you on stage. Your microphone or camera only turns on after approval.
             </p>
-            {interactionRequest?.status === 'requested' ? (
+            {interactionRequest?.status === 'pending' ? (
               <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
                 <span>Your {interactionRequest.mediaType} request is waiting for the artist.</span>
                 <button
@@ -481,10 +572,19 @@ export default function LiveStreamViewerPage() {
             ) : interactionRequest?.status === 'approved' ? (
               <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
                 <span>
-                  {interactionMediaType
+                  {interactionRoomConnected && interactionMediaReady && interactionMediaType
                     ? `You are live with the artist by ${interactionMediaType}.`
                     : 'The artist approved your request. Connecting…'}
                 </span>
+                {!(interactionRoomConnected && interactionMediaReady) && interactionError ? (
+                  <button
+                    type="button"
+                    onClick={retryInteractionConnection}
+                    className="rounded-lg border border-[#e0d8c8] px-3 py-2 text-xs"
+                  >
+                    Retry connection
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => void endInteraction()}
@@ -493,25 +593,34 @@ export default function LiveStreamViewerPage() {
                   Leave conversation
                 </button>
               </div>
-            ) : interactionRequest?.status === 'declined' ? (
-              <p className="mt-3 text-sm text-[#6B655E]">The artist declined this request. You can try again.</p>
             ) : (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => void requestInteraction('audio')}
-                  className="rounded-lg border border-[#e0d8c8] px-4 py-2 text-xs transition hover:border-[#B38B40]"
-                >
-                  Request live audio
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void requestInteraction('video')}
-                  className="rounded-lg bg-[#B38B40] px-4 py-2 text-xs text-white transition hover:bg-[#9d7835]"
-                >
-                  Request live video
-                </button>
-              </div>
+              <>
+                {interactionRequest?.status === 'rejected' ? (
+                  <p className="mt-3 text-sm text-[#6B655E]">The artist rejected this request. You can request again.</p>
+                ) : interactionRequest?.status === 'cancelled' ? (
+                  <p className="mt-3 text-sm text-[#6B655E]">Your previous request was cancelled.</p>
+                ) : interactionRequest?.status === 'completed' ? (
+                  <p className="mt-3 text-sm text-[#6B655E]">Your previous interaction has ended.</p>
+                ) : null}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={isSubmittingInteraction || !currentUser}
+                    onClick={() => void requestInteraction('audio')}
+                    className="rounded-lg border border-[#e0d8c8] px-4 py-2 text-xs transition hover:border-[#B38B40] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isSubmittingInteraction ? 'Submitting…' : 'Request live audio'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmittingInteraction || !currentUser}
+                    onClick={() => void requestInteraction('video')}
+                    className="rounded-lg bg-[#B38B40] px-4 py-2 text-xs text-white transition hover:bg-[#9d7835] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isSubmittingInteraction ? 'Submitting…' : 'Request live video'}
+                  </button>
+                </div>
+              </>
             )}
             {!currentUser ? (
               <p className="mt-2 text-xs text-[#6B655E]">Sign in to request to join the artist on stage.</p>

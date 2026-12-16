@@ -664,7 +664,7 @@ class ApiClient {
   requestLiveInteraction(
     id: string,
     mediaType: LiveInteractionMediaType
-  ): Promise<{ request: LiveInteractionRequest }> {
+  ): Promise<{ request: LiveInteractionRequest; created: boolean }> {
     return this.request(`/api/live-streams/${encodeURIComponent(id)}/interaction-requests`, {
       method: 'POST',
       body: { mediaType },
@@ -682,7 +682,7 @@ class ApiClient {
   respondToLiveInteractionRequest(
     id: string,
     requestId: string,
-    decision: 'approve' | 'decline'
+    decision: 'approve' | 'reject'
   ): Promise<{ request: LiveInteractionRequest }> {
     return this.request(
       `/api/live-streams/${encodeURIComponent(id)}/interaction-requests/${encodeURIComponent(requestId)}/${decision}`,
