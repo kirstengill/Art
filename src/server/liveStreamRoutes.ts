@@ -13,7 +13,10 @@ import type {
   LiveStreamInput,
   LiveStreamMessageKind,
   LiveStreamReactionType,
+  LiveInteractionMediaType,
+  LiveInteractionRequest,
 } from '../types/liveStreaming.ts';
+import { TrackSource } from 'livekit-server-sdk';
 
 const router = Router();
 
@@ -143,6 +146,27 @@ function statusForError(message: string): number {
 function sendError(res: { status: (code: number) => { json: (body: unknown) => void } }, message: string) {
   const status = statusForError(message);
   res.status(status).json({ error: message });
+}
+
+function mapInteractionRequest(row: Record<string, unknown>): LiveInteractionRequest {
+  return {
+    id: String(row.id),
+    classId: String(row.class_id),
+    requesterId: String(row.requester_id),
+    requesterName: typeof row.requester_name === 'string' ? row.requester_name : null,
+    mediaType: row.media_type as LiveInteractionMediaType,
+    status: row.status as LiveInteractionRequest['status'],
+    createdAt: String(row.created_at),
+  };
+}
+
+async function requireLiveStreamHost(
+  liveClass: LiveStreamClass,
+  context: ProfileContext | null
+): Promise<void> {
+  if (!context || (context.role !== 'admin' && liveClass.createdBy !== context.uid)) {
+    throw new Error('Forbidden: only the class artist or an administrator can manage interaction requests.');
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -381,6 +405,14 @@ router.post('/live-streams/:id/leave', optionalAuth, async (req: AuthRequest, re
       req.params.id,
       participantId
     );
+    const serviceDb = getSupabaseServiceClient();
+    const { error: requestError } = await serviceDb
+      .from('live_interaction_requests')
+      .update({ status: 'ended', updated_at: new Date().toISOString() })
+      .eq('class_id', req.params.id)
+      .eq('requester_id', participantId)
+      .in('status', ['requested', 'approved']);
+    if (requestError) throw new Error(requestError.message);
     const liveClass = await liveStreamRepository.getLiveStreamClassById(db, req.params.id);
     res.json({ class: liveClass });
   } catch (error: unknown) {
@@ -497,6 +529,287 @@ router.get('/live-streams/:id/viewers', optionalAuth, async (req: AuthRequest, r
     sendError(res, message);
   }
 });
+
+router.post('/live-streams/:id/interaction-requests', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const context = await loadProfileContext(req);
+    if (!context) throw new Error('Unable to verify account status.');
+    const db = getSupabaseServiceClient();
+    const liveClass = await requireClassAccess(db, req.params.id, context);
+    if (!['live', 'ending'].includes(liveClass.status)) {
+      throw new Error('Forbidden: interaction requests are only available during a live broadcast.');
+    }
+    if (liveClass.createdBy === context.uid) {
+      throw new Error('Forbidden: the host cannot request an interaction with themselves.');
+    }
+    const mediaType = req.body?.mediaType;
+    if (mediaType !== 'audio' && mediaType !== 'video') {
+      res.status(400).json({ error: 'Interaction type must be audio or video.' });
+      return;
+    }
+    const { data: participant, error: participantError } = await db
+      .from('live_session_participants')
+      .select('participant_id')
+      .eq('class_id', liveClass.id)
+      .eq('participant_id', context.uid)
+      .eq('role', 'viewer')
+      .is('left_at', null)
+      .maybeSingle();
+    if (participantError) throw new Error(participantError.message);
+    if (!participant) throw new Error('Forbidden: join the live class before requesting to speak.');
+
+    const { data: existing, error: existingError } = await db
+      .from('live_interaction_requests')
+      .select('*')
+      .eq('class_id', liveClass.id)
+      .eq('requester_id', context.uid)
+      .in('status', ['requested', 'approved'])
+      .maybeSingle();
+    if (existingError) throw new Error(existingError.message);
+    if (existing) {
+      res.json({ request: mapInteractionRequest(existing as Record<string, unknown>) });
+      return;
+    }
+    const { data, error } = await db
+      .from('live_interaction_requests')
+      .insert({
+        class_id: liveClass.id,
+        requester_id: context.uid,
+        requester_name: context.fullName,
+        media_type: mediaType,
+      })
+      .select('*')
+      .single();
+    if (error) throw new Error(error.message);
+    res.status(201).json({ request: mapInteractionRequest(data as Record<string, unknown>) });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Failed to request a live interaction.';
+    if (/not found/i.test(message)) {
+      res.status(404).json({ error: message });
+      return;
+    }
+    if (message.startsWith('Forbidden')) {
+      res.status(403).json({ error: message });
+      return;
+    }
+    sendError(res, message);
+  }
+});
+
+router.get('/live-streams/:id/interaction-request', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const context = await loadProfileContext(req);
+    if (!context) throw new Error('Unable to verify account status.');
+    const db = getSupabaseServiceClient();
+    const liveClass = await requireClassAccess(db, req.params.id, context);
+    const { data, error } = await db
+      .from('live_interaction_requests')
+      .select('*')
+      .eq('class_id', liveClass.id)
+      .eq('requester_id', context.uid)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(error.message);
+    res.json({
+      request: data ? mapInteractionRequest(data as Record<string, unknown>) : null,
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Failed to load interaction request.';
+    if (/not found/i.test(message)) {
+      res.status(404).json({ error: message });
+      return;
+    }
+    sendError(res, message);
+  }
+});
+
+router.get('/live-streams/:id/interaction-requests', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const context = await loadProfileContext(req);
+    if (!context) throw new Error('Unable to verify account status.');
+    const db = getSupabaseServiceClient();
+    const liveClass = await requireClassAccess(db, req.params.id, context);
+    await requireLiveStreamHost(liveClass, context);
+    const { data, error } = await db
+      .from('live_interaction_requests')
+      .select('*')
+      .eq('class_id', liveClass.id)
+      .in('status', ['requested', 'approved'])
+      .order('created_at', { ascending: true });
+    if (error) throw new Error(error.message);
+    res.json({
+      requests: ((data ?? []) as Array<Record<string, unknown>>).map(mapInteractionRequest),
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Failed to load interaction requests.';
+    if (/not found/i.test(message)) {
+      res.status(404).json({ error: message });
+      return;
+    }
+    if (message.startsWith('Forbidden')) {
+      res.status(403).json({ error: message });
+      return;
+    }
+    sendError(res, message);
+  }
+});
+
+router.post(
+  '/live-streams/:id/interaction-requests/:requestId/token',
+  requireAuth,
+  async (req: AuthRequest, res) => {
+    try {
+      const context = await loadProfileContext(req);
+      if (!context) throw new Error('Unable to verify account status.');
+      const db = getSupabaseServiceClient();
+      const liveClass = await requireClassAccess(db, req.params.id, context);
+      if (!['live', 'ending'].includes(liveClass.status) || !liveClass.livekitRoom) {
+        throw new Error('Forbidden: the live broadcast is not available.');
+      }
+      const { data, error } = await db
+        .from('live_interaction_requests')
+        .select('*')
+        .eq('id', req.params.requestId)
+        .eq('class_id', liveClass.id)
+        .eq('requester_id', context.uid)
+        .eq('status', 'approved')
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error('Forbidden: this interaction has not been approved.');
+      const mediaType = (data as { media_type: LiveInteractionMediaType }).media_type;
+      const token = await liveKitTokenService.mintLiveKitToken({
+        identity: context.uid,
+        name: context.fullName ?? undefined,
+        room: liveClass.livekitRoom,
+        canPublish: true,
+        canSubscribe: true,
+        canPublishData: false,
+        publishSources: [
+          ...(mediaType === 'video' ? [TrackSource.CAMERA] : []),
+          TrackSource.MICROPHONE,
+        ],
+        ttlSeconds: 3600,
+      });
+      res.json({ token, url: getLiveKitUrl(), mediaType });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to issue interaction token.';
+      if (/not found/i.test(message)) {
+        res.status(404).json({ error: message });
+        return;
+      }
+      if (message.startsWith('Forbidden')) {
+        res.status(403).json({ error: message });
+        return;
+      }
+      sendError(res, message);
+    }
+  }
+);
+
+router.post(
+  '/live-streams/:id/interaction-requests/:requestId/end',
+  requireAuth,
+  async (req: AuthRequest, res) => {
+    try {
+      const context = await loadProfileContext(req);
+      if (!context) throw new Error('Unable to verify account status.');
+      const db = getSupabaseServiceClient();
+      const liveClass = await requireClassAccess(db, req.params.id, context);
+      const { data: current, error: currentError } = await db
+        .from('live_interaction_requests')
+        .select('*')
+        .eq('id', req.params.requestId)
+        .eq('class_id', liveClass.id)
+        .in('status', ['requested', 'approved'])
+        .maybeSingle();
+      if (currentError) throw new Error(currentError.message);
+      if (!current) throw new Error('Interaction request not found or already ended.');
+      const interaction = current as Record<string, unknown>;
+      if (
+        interaction.requester_id !== context.uid &&
+        context.role !== 'admin' &&
+        liveClass.createdBy !== context.uid
+      ) {
+        throw new Error('Forbidden: only the attendee or class host can end this interaction.');
+      }
+      if (interaction.status === 'approved' && liveClass.livekitRoom) {
+        await liveKitTokenService.revokeLiveKitParticipantPublishing(
+          liveClass.livekitRoom,
+          String(interaction.requester_id)
+        );
+      }
+      const { data, error } = await db
+        .from('live_interaction_requests')
+        .update({ status: 'ended', updated_at: new Date().toISOString() })
+        .eq('id', req.params.requestId)
+        .eq('class_id', liveClass.id)
+        .in('status', ['requested', 'approved'])
+        .select('*')
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error('Interaction request not found or already ended.');
+      res.json({ request: mapInteractionRequest(data as Record<string, unknown>) });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to end live interaction.';
+      if (/not found/i.test(message)) {
+        res.status(404).json({ error: message });
+        return;
+      }
+      if (message.startsWith('Forbidden')) {
+        res.status(403).json({ error: message });
+        return;
+      }
+      sendError(res, message);
+    }
+  }
+);
+
+router.post(
+  '/live-streams/:id/interaction-requests/:requestId/:decision',
+  requireAuth,
+  async (req: AuthRequest, res) => {
+    try {
+      const context = await loadProfileContext(req);
+      if (!context) throw new Error('Unable to verify account status.');
+      const db = getSupabaseServiceClient();
+      const liveClass = await requireClassAccess(db, req.params.id, context);
+      await requireLiveStreamHost(liveClass, context);
+      if (!['live', 'ending'].includes(liveClass.status)) {
+        throw new Error('Forbidden: the live broadcast has ended.');
+      }
+      if (req.params.decision !== 'approve' && req.params.decision !== 'decline') {
+        res.status(400).json({ error: 'Decision must be approve or decline.' });
+        return;
+      }
+      const { data, error } = await db
+        .from('live_interaction_requests')
+        .update({
+          status: req.params.decision === 'approve' ? 'approved' : 'declined',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', req.params.requestId)
+        .eq('class_id', liveClass.id)
+        .eq('status', 'requested')
+        .select('*')
+        .maybeSingle();
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error('Interaction request not found or already handled.');
+      res.json({ request: mapInteractionRequest(data as Record<string, unknown>) });
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to respond to interaction request.';
+      if (/not found/i.test(message)) {
+        res.status(404).json({ error: message });
+        return;
+      }
+      if (message.startsWith('Forbidden')) {
+        res.status(403).json({ error: message });
+        return;
+      }
+      sendError(res, message);
+    }
+  }
+);
 
 // ---------------------------------------------------------------------------
 // Chat, reactions, reports

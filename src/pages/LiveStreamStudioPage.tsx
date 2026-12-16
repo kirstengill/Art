@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useArtVerse } from '../context/ArtVerseContext';
 import { artverseApi } from '../services/artverseApi';
-import { LiveKitRoom, useTracks, VideoTrack, TrackToggle } from '@livekit/components-react';
+import LiveCameraFacingToggle from '../components/LiveCameraFacingToggle';
+import { AudioTrack, LiveKitRoom, useTracks, VideoTrack, TrackToggle } from '@livekit/components-react';
 import { Track } from 'livekit-client';
 import {
   fetchLiveStreamMessages,
@@ -20,6 +21,7 @@ import type {
   LiveStreamClass,
   LiveStreamInput,
   LiveStreamJoinResult,
+  LiveInteractionRequest,
 } from '../types/liveStreaming';
 
 type LiveChatEntry = Partial<LiveChatMessage> & { sender_name?: string | null };
@@ -37,13 +39,13 @@ function StudioStage() {
   });
   const cameraTracks = tracks.filter((track) => track.source === Track.Source.Camera);
   return (
-    <div className="relative aspect-video overflow-hidden rounded-xl bg-black/70">
+    <div className={`relative aspect-video overflow-hidden rounded-xl bg-black/70 ${cameraTracks.length > 1 ? 'grid grid-cols-2' : ''}`}>
       {cameraTracks.length > 0 ? (
         cameraTracks.map((track) => (
           <VideoTrack
             key={track.publication.trackSid}
             trackRef={track}
-            className="h-full w-full object-cover"
+            className="h-full w-full object-contain"
           />
         ))
       ) : (
@@ -51,6 +53,11 @@ function StudioStage() {
           Camera preview will appear here when the broadcast connects.
         </div>
       )}
+      {tracks
+        .filter((track) => track.source === Track.Source.Microphone)
+        .map((track) => (
+          <AudioTrack key={track.publication.trackSid} trackRef={track} />
+        ))}
     </div>
   );
 }
@@ -75,6 +82,8 @@ export default function LiveStreamStudioPage() {
   const [hasLoadedViewers, setHasLoadedViewers] = useState(false);
   const [liveMessages, setLiveMessages] = useState<LiveChatEntry[]>([]);
   const [liveReactions, setLiveReactions] = useState<Array<Partial<LiveReaction>>>([]);
+  const [interactionRequests, setInteractionRequests] = useState<LiveInteractionRequest[]>([]);
+  const [interactionBusyIds, setInteractionBusyIds] = useState<string[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -129,6 +138,7 @@ export default function LiveStreamStudioPage() {
     if (!selectedId || !join?.participantId) {
       setLiveMessages([]);
       setLiveReactions([]);
+      setInteractionRequests([]);
       return undefined;
     }
 
@@ -170,6 +180,34 @@ export default function LiveStreamStudioPage() {
       active = false;
       if (messageChannel) void supabase?.removeChannel(messageChannel);
       if (reactionChannel) void supabase?.removeChannel(reactionChannel);
+    };
+  }, [selectedId, join?.participantId]);
+
+  useEffect(() => {
+    if (!selectedId || !join?.participantId) {
+      setInteractionRequests([]);
+      return undefined;
+    }
+    let active = true;
+    const loadRequests = async () => {
+      try {
+        const result = await artverseApi.fetchLiveInteractionRequests(selectedId);
+        if (active) setInteractionRequests(result.requests);
+      } catch (requestError) {
+        if (active) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : 'Unable to load attendee interaction requests.'
+          );
+        }
+      }
+    };
+    void loadRequests();
+    const interval = window.setInterval(() => void loadRequests(), 3000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
     };
   }, [selectedId, join?.participantId]);
 
@@ -219,12 +257,38 @@ export default function LiveStreamStudioPage() {
       setHasLoadedViewers(false);
       setLiveMessages([]);
       setLiveReactions([]);
+      setInteractionRequests([]);
       setLiveClass(result.class);
       setClasses((previous) => previous.map((item) => item.id === id ? result.class : item));
       setMessage('Broadcast ended.');
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to end broadcast.');
+    }
+  };
+
+  const respondToInteraction = async (
+    request: LiveInteractionRequest,
+    decision: 'approve' | 'decline' | 'end'
+  ) => {
+    if (!selectedId) return;
+    setInteractionBusyIds((previous) => [...previous, request.id]);
+    try {
+      const result = decision === 'end'
+        ? await artverseApi.endLiveInteraction(selectedId, request.id)
+        : await artverseApi.respondToLiveInteractionRequest(selectedId, request.id, decision);
+      setInteractionRequests((previous) => previous.map((item) =>
+        item.id === result.request.id ? result.request : item
+      ));
+      setError(null);
+    } catch (requestError) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'Unable to update the attendee interaction request.'
+      );
+    } finally {
+      setInteractionBusyIds((previous) => previous.filter((id) => id !== request.id));
     }
   };
 
@@ -388,7 +452,14 @@ export default function LiveStreamStudioPage() {
                 );
               }}
             >
-              <StudioStage />
+              <div className="relative">
+                <StudioStage />
+                <div className="absolute bottom-3 right-3 z-10">
+                  <LiveCameraFacingToggle
+                    onError={(cameraError) => setError(cameraError)}
+                  />
+                </div>
+              </div>
               <div className="mt-2 flex gap-2">
                 <TrackToggle source={Track.Source.Camera}>Camera</TrackToggle>
                 <TrackToggle source={Track.Source.Microphone}>Microphone</TrackToggle>
@@ -426,6 +497,51 @@ export default function LiveStreamStudioPage() {
                 </ul>
               </section>
             </div>
+            <section className="mt-4 rounded-xl border border-white/10 bg-black/10 p-4">
+              <h3 className="font-serif text-lg">Requests to join on stage</h3>
+              <div className="mt-2 space-y-2 text-sm">
+                {interactionRequests.length === 0 ? (
+                  <p className="text-white/50">No attendee requests yet.</p>
+                ) : interactionRequests.map((request) => (
+                  <div
+                    key={request.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-white/10 px-3 py-2"
+                  >
+                    <span>
+                      {request.requesterName || 'Attendee'} · {request.mediaType} · {request.status}
+                    </span>
+                    <span className="flex gap-2">
+                      {request.status === 'requested' ? (
+                        <>
+                          <button
+                            disabled={interactionBusyIds.includes(request.id)}
+                            onClick={() => void respondToInteraction(request, 'approve')}
+                            className="rounded-lg bg-emerald-700 px-3 py-1 text-xs disabled:opacity-50"
+                          >
+                            Approve
+                          </button>
+                          <button
+                            disabled={interactionBusyIds.includes(request.id)}
+                            onClick={() => void respondToInteraction(request, 'decline')}
+                            className="rounded-lg border border-white/20 px-3 py-1 text-xs disabled:opacity-50"
+                          >
+                            Decline
+                          </button>
+                        </>
+                      ) : request.status === 'approved' ? (
+                        <button
+                          disabled={interactionBusyIds.includes(request.id)}
+                          onClick={() => void respondToInteraction(request, 'end')}
+                          className="rounded-lg border border-red-300/50 px-3 py-1 text-xs text-red-100 disabled:opacity-50"
+                        >
+                          End interaction
+                        </button>
+                      ) : null}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
           </section>
         ) : null}
 

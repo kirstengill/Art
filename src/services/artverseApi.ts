@@ -44,6 +44,8 @@ import type {
   LiveStreamJoinResult,
   LiveStreamMessageKind,
   LiveStreamReactionType,
+  LiveInteractionMediaType,
+  LiveInteractionRequest,
 } from '../types/liveStreaming';
 import type { PurchaseRequestInput } from '../utils/purchaseRequests';
 import {
@@ -657,6 +659,52 @@ class ApiClient {
 
   fetchLiveStreamViewers(id: string): Promise<{ viewers: Array<{ participantId: string; role: string }> }> {
     return this.request(`/api/live-streams/${encodeURIComponent(id)}/viewers`);
+  }
+
+  requestLiveInteraction(
+    id: string,
+    mediaType: LiveInteractionMediaType
+  ): Promise<{ request: LiveInteractionRequest }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/interaction-requests`, {
+      method: 'POST',
+      body: { mediaType },
+    });
+  }
+
+  fetchMyLiveInteractionRequest(id: string): Promise<{ request: LiveInteractionRequest | null }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/interaction-request`);
+  }
+
+  fetchLiveInteractionRequests(id: string): Promise<{ requests: LiveInteractionRequest[] }> {
+    return this.request(`/api/live-streams/${encodeURIComponent(id)}/interaction-requests`);
+  }
+
+  respondToLiveInteractionRequest(
+    id: string,
+    requestId: string,
+    decision: 'approve' | 'decline'
+  ): Promise<{ request: LiveInteractionRequest }> {
+    return this.request(
+      `/api/live-streams/${encodeURIComponent(id)}/interaction-requests/${encodeURIComponent(requestId)}/${decision}`,
+      { method: 'POST' }
+    );
+  }
+
+  getLiveInteractionToken(
+    id: string,
+    requestId: string
+  ): Promise<{ token: string; url: string; mediaType: LiveInteractionMediaType }> {
+    return this.request(
+      `/api/live-streams/${encodeURIComponent(id)}/interaction-requests/${encodeURIComponent(requestId)}/token`,
+      { method: 'POST' }
+    );
+  }
+
+  endLiveInteraction(id: string, requestId: string): Promise<{ request: LiveInteractionRequest }> {
+    return this.request(
+      `/api/live-streams/${encodeURIComponent(id)}/interaction-requests/${encodeURIComponent(requestId)}/end`,
+      { method: 'POST' }
+    );
   }
 
   // Admin live streaming management

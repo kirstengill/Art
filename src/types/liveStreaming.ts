@@ -21,6 +21,18 @@ export type LiveStreamReactionType = 'like' | 'heart' | 'clap' | 'fire';
 export type LiveStreamMessageKind = 'chat' | 'announcement' | 'system';
 
 export type LiveStreamParticipantRole = 'artist' | 'viewer';
+export type LiveInteractionMediaType = 'audio' | 'video';
+export type LiveInteractionRequestStatus = 'requested' | 'approved' | 'declined' | 'ended';
+
+export interface LiveInteractionRequest {
+  id: string;
+  classId: string;
+  requesterId: string;
+  requesterName: string | null;
+  mediaType: LiveInteractionMediaType;
+  status: LiveInteractionRequestStatus;
+  createdAt: string;
+}
 
 export interface LiveStreamClass {
   id: string;

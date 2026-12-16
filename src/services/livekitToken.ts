@@ -6,6 +6,7 @@ export interface LiveKitTokenRequest {
   identity: string;
   room: string;
   canPublish: boolean;
+  publishSources?: TrackSource[];
   canSubscribe?: boolean;
   canPublishData?: boolean;
   name?: string;
@@ -70,7 +71,10 @@ export function mintLiveKitToken(request: LiveKitTokenRequest): Promise<string> 
     canPublish,
     canPublishData,
     ...(canPublish
-      ? { canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE] }
+      ? {
+          canPublishSources:
+            request.publishSources ?? [TrackSource.CAMERA, TrackSource.MICROPHONE],
+        }
       : {}),
   });
   return accessToken.toJwt();
@@ -103,6 +107,21 @@ export async function deleteLiveKitRoom(name: string): Promise<void> {
   const { url, apiKey, apiSecret } = getLiveKitApiConfig();
   const api = new LiveKitAPI({ host: url, apiKey, secret: apiSecret });
   await api.room.deleteRoom(name);
+}
+
+export async function revokeLiveKitParticipantPublishing(room: string, identity: string): Promise<void> {
+  const { url, apiKey, apiSecret } = getLiveKitApiConfig();
+  const api = new LiveKitAPI({ host: url, apiKey, secret: apiSecret });
+  const participants = await api.room.listParticipants(room);
+  if (!participants.some((participant) => participant.identity === identity)) return;
+  await api.room.updateParticipant(room, identity, {
+    permission: {
+      canPublish: false,
+      canPublishData: false,
+      canSubscribe: true,
+      canPublishSources: [],
+    },
+  });
 }
 
 export function buildLiveKitTokenResult(token: string): LiveKitTokenResult {
